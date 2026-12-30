@@ -1,73 +1,53 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AppProvider, useApp } from './context/AppContext';
-import Layout from './components/Layout';
-import ToastContainer from './components/ToastContainer';
-
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import NewProject from './pages/NewProject';
-import RequirementsAnalysis from './pages/RequirementsAnalysis';
-import FeatureRecommendations from './pages/FeatureRecommendations';
-import Documentation from './pages/Documentation';
-import DemoPreviewPage from './pages/DemoPreview';
-import MyProjects from './pages/MyProjects';
-import ProjectDetails from './pages/ProjectDetails';
-import Settings from './pages/Settings';
+import { Loader2 } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import LandingPage from './pages/LandingPage';
+import AuthPage from './pages/AuthPage';
+import UnifiedDashboard from './pages/UnifiedDashboard';
+import ProjectWorkspace from './pages/ProjectWorkspace';
 
 function ProtectedRoute({ children }) {
-  const { auth } = useApp();
-  if (!auth?.isAuthenticated) {
-    return <Navigate to="/login" replace />;
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-blue-600" /> Checking session…
+      </div>
+    );
   }
-  return children;
-}
-
-function PublicOnlyLogin() {
-  const { auth } = useApp();
-  if (auth?.isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
-  }
-  return <Login />;
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
 }
 
 export default function App() {
   return (
-    <AppProvider>
+    <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<PublicOnlyLogin />} />
-
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/register" element={<AuthPage mode="register" />} />
+          <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
+          <Route path="/reset-password" element={<AuthPage mode="reset" />} />
           <Route
+            path="/dashboard"
             element={
               <ProtectedRoute>
-                <Layout />
+                <UnifiedDashboard />
               </ProtectedRoute>
             }
-          >
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/projects" element={<MyProjects />} />
-            <Route path="/projects/new" element={<NewProject />} />
-            <Route path="/projects/:id" element={<ProjectDetails />} />
-            <Route path="/projects/:id/requirements" element={<RequirementsAnalysis />} />
-            <Route path="/projects/:id/features" element={<FeatureRecommendations />} />
-            <Route path="/projects/:id/documentation" element={<Documentation />} />
-            <Route path="/projects/:id/demo" element={<DemoPreviewPage />} />
-
-            {/* Convenience sidebar routes that open the active project */}
-            <Route path="/requirements" element={<RequirementsAnalysis />} />
-            <Route path="/features" element={<FeatureRecommendations />} />
-            <Route path="/documentation" element={<Documentation />} />
-            <Route path="/demo-preview" element={<DemoPreviewPage />} />
-
-            <Route path="/settings" element={<Settings />} />
-          </Route>
-
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          />
+          <Route
+            path="/projects/:id"
+            element={
+              <ProtectedRoute>
+                <ProjectWorkspace />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <ToastContainer />
       </BrowserRouter>
-    </AppProvider>
+    </AuthProvider>
   );
 }
