@@ -1,230 +1,234 @@
 /**
- * Generates the 11-section editable project brief exclusively from
- * confirmed requirements and ACCEPTED features.
+ * Generates the exact 11-section editable project documentation on Screen 2
+ * strictly from confirmed requirements and accepted features.
  */
 
 const CATEGORY_META = {
   'Restaurant Website': {
-    roles: ['Guest / Diner', 'Registered Customer', 'Restaurant Staff / Chef', 'Admin / Manager'],
-    pages: ['Home & Hero Showcase', 'Digital Food Menu', 'Dish Details & Specials', 'Contact, Hours & Location'],
-    stack: 'React.js + Tailwind CSS frontend, Node.js/Express REST API, PostgreSQL/MongoDB database, Razorpay/Stripe payment SDK (if enabled), Cloud image CDN.',
+    stack:
+      '• Frontend: React.js 18, Vite 6, Tailwind CSS 3, Lucide React\n• Backend: Node.js / Express REST API (future integration)\n• Database: PostgreSQL or MongoDB for menu, orders & reservations\n• Payments: Razorpay / Stripe SDK (if online ordering is accepted)',
+    architecture:
+      'Client Browser (React SPA) → API Gateway / REST Endpoints → Business Services (Menu, Ordering, Reservations, Auth) → Relational/Document DB + Cloud Asset Storage + Payment Webhooks.',
+    database:
+      '• users (id, name, phone, email, role, created_at)\n• menu_items (id, name, category, price, available, description)\n• orders (id, user_id, items_json, total_amount, status, created_at)\n• reservations (id, guest_name, date, time_slot, party_size, status)',
     nfr: [
       'Mobile-first load time under 2.5 seconds on 4G connections.',
       'WCAG AA contrast and keyboard-accessible navigation.',
-      'HTTPS encryption and PCI-compliant payment tokenization (no raw card storage).',
+      'HTTPS encryption and tokenized payment checkout (no raw card storage).',
       '99.9% uptime SLA during peak weekend dining hours.',
     ],
   },
   'E-commerce Website': {
-    roles: ['Shopper / Guest', 'Registered Buyer', 'Store Manager', 'Fulfillment Staff'],
-    pages: ['Storefront Home', 'Product Catalog & Filters', 'Product Detail Page', 'Shopping Cart', 'Order Summary & Policies'],
-    stack: 'React.js + Tailwind CSS, Node.js/Express API, PostgreSQL relational inventory DB, Stripe/Razorpay webhooks, transactional email/SMS service.',
+    stack:
+      '• Frontend: React.js 18, Vite 6, Tailwind CSS 3, Lucide React\n• Backend: Node.js / Express API (future integration)\n• Database: PostgreSQL relational inventory & order store\n• Payments & Shipping: Razorpay/Stripe webhooks + Courier API',
+    architecture:
+      'React Storefront → REST/GraphQL API → Catalog, Cart, Inventory & Payment Services → ACID PostgreSQL DB + Object Storage for product photos + Async Email/SMS Workers.',
+    database:
+      '• products (id, sku, name, category, price, stock_qty, metadata)\n• customers (id, email, phone, loyalty_points, created_at)\n• carts (id, session_id, customer_id, items_json, updated_at)\n• orders (id, customer_id, total, payment_status, shipment_status)',
     nfr: [
       'Sub-2 second catalog filter & search response times.',
       'Idempotent checkout and atomic stock decrement to prevent overselling.',
-      'Responsive checkout flow optimized for mobile thumb-zone navigation.',
-      'Automated daily database backups and GST invoice archiving.',
+      'Responsive thumb-friendly mobile checkout.',
+      'Daily encrypted backups and invoice archiving.',
     ],
   },
   'College Management System': {
-    roles: ['Student', 'Faculty Member', 'Head of Department (HOD)', 'Parent (Optional)', 'System Administrator'],
-    pages: ['Portal Login', 'Role Dashboard', 'Attendance Module', 'Exam Results & Marksheets', 'Notices & Calendar'],
-    stack: 'React.js + Tailwind CSS, Node.js/Express or Django REST API, PostgreSQL with strict RBAC middleware, PDF marksheet generator.',
+    stack:
+      '• Frontend: React.js 18, Vite 6, Tailwind CSS 3, Recharts\n• Backend: Node.js / Express or Django REST API\n• Database: PostgreSQL with strict RBAC middleware\n• Exports: jsPDF / server-side marksheet generator',
+    architecture:
+      'Role-Based React Portal (Student/Faculty/Admin) → Auth & RBAC Middleware → Academic Services (Attendance, Grading, Timetables) → PostgreSQL DB + Audit Log Store.',
+    database:
+      '• users (id, email, role, department_id, password_hash)\n• students (id, roll_no, branch, semester, guardian_contact)\n• attendance (id, student_id, subject_id, date, present)\n• results (id, student_id, subject_id, internal, external, grade)',
     nfr: [
-      'Strict Role-Based Access Control (RBAC) audited on every API route.',
-      'Encrypted credentials (bcrypt/Argon2) and session timeout enforcement.',
-      'Handles peak traffic during exam result publication without downtime.',
-      'Exportable PDF/CSV audit reports for university accreditation.',
+      'Strict Role-Based Access Control (RBAC) audited on every route.',
+      'Salted password hashing (bcrypt/Argon2) and session expiration.',
+      'Handles peak exam-result publication traffic smoothly.',
+      'Exportable PDF/CSV reports for institutional compliance.',
     ],
   },
   'Hospital Management System': {
-    roles: ['Patient', 'Doctor / Specialist', 'Lab Technician', 'Receptionist', 'Clinic Administrator'],
-    pages: ['Clinic Home', 'Doctors & Specialties', 'Appointment Booking', 'Patient Portal', 'Contact & Emergency Info'],
-    stack: 'React.js + Tailwind CSS, secure Node.js API, encrypted PostgreSQL + S3-compatible private document storage for prescriptions/lab PDFs.',
+    stack:
+      '• Frontend: React.js 18, Vite 6, Tailwind CSS 3\n• Backend: Secure Node.js REST API\n• Database: Encrypted PostgreSQL + private document storage\n• Auth: OTP/2FA verification for medical records',
+    architecture:
+      'Public Clinic Pages & Authenticated Patient/Doctor Portals → TLS + Auth/OTP Gateway → Appointment & Records Services → Encrypted DB + Private S3-compatible Report Storage.',
+    database:
+      '• patients (id, name, phone, dob, medical_ref)\n• doctors (id, name, specialty, fee, schedule_json)\n• appointments (id, patient_id, doctor_id, slot_time, status)\n• reports (id, patient_id, file_url, uploaded_by, accessed_at)',
     nfr: [
-      'Healthcare-grade privacy controls with OTP/2FA for medical records.',
-      'End-to-end TLS encryption and encrypted storage at rest.',
-      'Immutable audit logs tracking every report view and download.',
-      'High-visibility 24/7 emergency access across all screen sizes.',
+      'Privacy-first encryption in transit (TLS) and at rest.',
+      'Immutable audit logs tracking every report access.',
+      'Zero double-booking slot concurrency protection.',
+      'Prominent 24/7 emergency access across mobile and desktop.',
     ],
   },
-  'Business Website': {
-    roles: ['Prospective Client', 'Marketing Editor', 'Sales Team', 'Administrator'],
-    pages: ['Home', 'About Us', 'Services', 'Case Studies', 'Contact & Inquiry'],
-    stack: 'React.js + Vite + Tailwind CSS, headless CMS or structured API, CRM webhook integration, CDN hosting with automated SSL.',
+  default: {
+    stack:
+      '• Frontend: React.js 18, Vite 6, Tailwind CSS 3, Lucide React\n• Backend: Node.js / Express REST API (future integration)\n• Database: PostgreSQL / MongoDB depending on data relations\n• Hosting: Static CDN frontend + containerized API service',
+    architecture:
+      'Responsive React SPA → REST API Layer → Modular Feature Services + Auth Middleware → Persistent Database + Logging & Backup Pipeline.',
+    database:
+      '• users (id, name, email, role, created_at)\n• projects_or_items (id, owner_id, title, status, payload_json)\n• activity_logs (id, actor_id, action, detail, created_at)',
     nfr: [
-      'Lighthouse SEO & Performance score target of 90+.',
-      'Semantic HTML5 structure with OpenGraph social previews.',
-      'Spam-protected lead forms with automated email confirmation.',
-      'Responsive breakpoints tested from 360px mobile to 1920px desktop.',
-    ],
-  },
-  'Portfolio Website': {
-    roles: ['Visitor / Recruiter', 'Site Owner (Portfolio Author)'],
-    pages: ['Home / Intro', 'Selected Case Studies', 'About & Resume', 'Contact'],
-    stack: 'React.js + Tailwind CSS, static/Markdown or lightweight CMS content layer, serverless contact endpoint, fast edge CDN.',
-    nfr: [
-      'Instant page transitions with optimized lazy-loaded media.',
-      'Clean typography and accessible color contrast in Light/Dark modes.',
-      'Printable/downloadable PDF resume always one click away.',
-      'Mobile-friendly navigation for recruiters reviewing links on phones.',
-    ],
-  },
-  'Custom Project': {
-    roles: ['Standard User / Requester', 'Reviewer / Approver', 'Team Manager', 'System Admin'],
-    pages: ['Authenticated Dashboard', 'Request Intake Form', 'Approval Queue', 'Reports & Exports', 'Admin Settings'],
-    stack: 'React.js + Tailwind CSS, modular Node.js/Express API, PostgreSQL database, JWT/SSO authentication, scheduled report workers.',
-    nfr: [
-      'Granular permission enforcement across API endpoints and UI controls.',
-      'Complete audit trail of creation, edits, comments, and approvals.',
-      'Mobile-responsive approval actions with clear status badges.',
-      'Structured error logging and daily automated backups.',
+      'Fast page loads (< 2.5s) across desktop, tablet, and mobile.',
+      'WCAG AA contrast and keyboard-friendly navigation.',
+      'Input validation, HTTPS, and role-protected admin endpoints.',
+      'Automated daily backups and structured error monitoring.',
     ],
   },
 };
 
-export function generateDocumentation(project) {
+export const DOCUMENTATION_SECTIONS = [
+  { key: 'projectOverview', label: '1. Project Overview', rows: 4 },
+  { key: 'problemStatement', label: '2. Problem Statement', rows: 3 },
+  { key: 'projectObjectives', label: '3. Project Objectives', rows: 4 },
+  { key: 'scopeOfProject', label: '4. Scope of the Project', rows: 5 },
+  { key: 'functionalRequirements', label: '5. Functional Requirements', rows: 6 },
+  { key: 'nonFunctionalRequirements', label: '6. Non-Functional Requirements', rows: 4 },
+  { key: 'recommendedFeatures', label: '7. Recommended Features', rows: 5 },
+  { key: 'technologyStack', label: '8. Technology Stack', rows: 4 },
+  { key: 'systemArchitecture', label: '9. System Architecture', rows: 4 },
+  { key: 'databaseRequirements', label: '10. Database Requirements', rows: 5 },
+  { key: 'developmentAndTestingPlan', label: '11. Development and Testing Plan', rows: 5 },
+];
+
+export function generateDocumentation(project, options = {}) {
+  const { isAutoDraft = false } = options;
   const acceptedFeatures = (project.features || []).filter((f) => f.status === 'accepted');
+  const pendingFeatures = (project.features || []).filter((f) => f.status === 'pending' || f.status === 'clarify');
   const rejectedFeatures = (project.features || []).filter((f) => f.status === 'rejected');
   const confirmedReqs = (project.analysis?.confirmed || []).map((r) => r.text);
-  const answeredQuestions = (project.analysis?.clarificationQuestions || []).filter(
-    (q) => q.clientResponse && q.clientResponse.trim().length > 0
-  );
+  const unverifiedAssumptions = (project.analysis?.assumptions || [])
+    .filter((a) => !a.verified)
+    .map((a) => a.text);
 
-  const meta = CATEGORY_META[project.category] || CATEGORY_META['Custom Project'];
-
-  // Derive pages dynamically from accepted features
-  const dynamicPages = [...meta.pages];
-  acceptedFeatures.forEach((f) => {
-    if (f.key?.includes('order') && !dynamicPages.includes('Online Ordering & Cart')) {
-      dynamicPages.push('Online Ordering & Cart');
-    }
-    if (f.key?.includes('reserv') && !dynamicPages.includes('Table Reservations')) {
-      dynamicPages.push('Table Reservations');
-    }
-    if (f.key?.includes('login') && !dynamicPages.includes('Customer Login & Account')) {
-      dynamicPages.push('Customer Login & Account');
-    }
-    if (f.key?.includes('track') && !dynamicPages.includes('Live Order Tracking')) {
-      dynamicPages.push('Live Order Tracking');
-    }
-    if (f.key?.includes('admin') || f.key?.includes('inventory') || f.key?.includes('menu_management')) {
-      if (!dynamicPages.includes('Admin Management Dashboard')) {
-        dynamicPages.push('Admin Management Dashboard');
-      }
-    }
-    if (f.key?.includes('feedback') || f.key?.includes('reviews')) {
-      if (!dynamicPages.includes('Reviews & Customer Feedback')) {
-        dynamicPages.push('Reviews & Customer Feedback');
-      }
-    }
-    if (f.key?.includes('report') && !dynamicPages.includes('Reports & Analytics')) {
-      dynamicPages.push('Reports & Analytics');
-    }
-    if (f.key?.includes('fee') && !dynamicPages.includes('Fee Payments & Receipts')) {
-      dynamicPages.push('Fee Payments & Receipts');
-    }
-    if (f.key?.includes('cms') && !dynamicPages.includes('Insights Blog & CMS')) {
-      dynamicPages.push('Insights Blog & CMS');
-    }
+  const rawQuestions = project.analysis?.clarificationQuestions || [];
+  const unresolvedQuestions = rawQuestions.filter((q) => {
+    const s = q.status || '';
+    return s !== 'Answered' && s !== 'Confirmed' && s !== 'Not Applicable';
   });
 
-  const functionalLines =
+  const meta = CATEGORY_META[project.category] || CATEGORY_META.default;
+
+  const featureBullets =
     acceptedFeatures.length > 0
-      ? acceptedFeatures.map((f, i) => `${i + 1}. ${f.name} — ${f.description}`)
-      : ['No features have been accepted yet. Return to Screen 2 to approve core features before finalizing this brief.'];
+      ? acceptedFeatures.map((f, i) => `${i + 1}. ${f.name} [${f.priority}] — ${f.description}`).join('\n')
+      : pendingFeatures.length > 0
+      ? [
+          'No features have been finalized as accepted yet. Possible recommendations awaiting confirmation:',
+          ...pendingFeatures.slice(0, 6).map((f) => `• [Unconfirmed] ${f.name} — ${f.description}`),
+        ].join('\n')
+      : 'No features selected yet. Return to Screen 2 to discuss features with AI.';
 
-  if (answeredQuestions.length > 0) {
-    functionalLines.push('');
-    functionalLines.push('Client-Clarified Decisions:');
-    answeredQuestions.forEach((q) => {
-      functionalLines.push(`• Q${q.number}: ${q.clientResponse}`);
-    });
-  }
+  const functionalLines = [
+    ...acceptedFeatures.map((f, i) => `${i + 1}. System shall support ${f.name}: ${f.description}`),
+    ...(acceptedFeatures.length === 0
+      ? ['[Pending Confirmation] Functional requirements will be finalized once features are selected in Screen 2.']
+      : []),
+  ];
 
-  const outOfScopeLines =
+  const unresolvedBlock =
+    unresolvedQuestions.length > 0
+      ? [
+          '',
+          `UNRESOLVED CLARIFICATION QUESTIONS (${unresolvedQuestions.length} — DO NOT ASSUME CONFIRMED):`,
+          ...unresolvedQuestions.map(
+            (q) => `? Q${q.number} [${q.status || 'Unanswered'}${q.unknown ? ' · Unknown' : ''}]: ${q.question}`
+          ),
+        ]
+      : [];
+
+  const assumptionsBlock =
+    unverifiedAssumptions.length > 0
+      ? [
+          '',
+          'UNVERIFIED ASSUMPTIONS (Require Verification):',
+          ...unverifiedAssumptions.map((a) => `• ${a}`),
+        ]
+      : [];
+
+  const outOfScope =
     rejectedFeatures.length > 0
-      ? rejectedFeatures.map((f) => `• Excluded: ${f.name} (Rejected during Screen 2 feature review)`)
-      : ['• Items not explicitly accepted in Screen 2 remain out of Phase 1 scope.'];
+      ? rejectedFeatures.map((f) => `• Excluded: ${f.name}`).join('\n')
+      : '• Items not explicitly accepted in Screen 2 remain out of Phase 1 scope.';
 
-  const overviewExtra = confirmedReqs.length
-    ? `Confirmed requirements emphasize: ${confirmedReqs.slice(0, 3).join(' ')}`
-    : '';
+  const draftNotice =
+    isAutoDraft || unresolvedQuestions.length > 0
+      ? `[PRELIMINARY DRAFT${unresolvedQuestions.length > 0 ? ` — ${unresolvedQuestions.length} unresolved clarification question(s) remain` : ''}. Missing details are flagged below, not assumed.]\n\n`
+      : '';
 
   return {
     lastGeneratedAt: new Date().toISOString(),
-    projectTitle: `${project.name} — Technical Project Brief`,
-    projectOverview: `${project.name} is a ${project.category.toLowerCase()} prepared for ${project.clientReference || 'the client'}. ${project.description || 'Designed to deliver a clean, responsive, and reliable user experience aligned with verified client expectations.'} ${overviewExtra}`.trim(),
-    problemStatement: `The client initially submitted brief, partially ambiguous requirements: "${(project.originalMessage || '').slice(0, 260)}${(project.originalMessage || '').length > 260 ? '…' : ''}". Without structured clarification and feature confirmation, development would risk misaligned deliverables, missed edge cases, and costly rework.`,
+    isDraft: Boolean(isAutoDraft || unresolvedQuestions.length > 0 || acceptedFeatures.length === 0),
+    projectTitle: `${project.name} — Project Documentation${isAutoDraft ? ' (Initial Draft)' : ''}`,
+    projectOverview: `${draftNotice}${project.name} is a ${project.category.toLowerCase()} developed for ${project.clientReference || 'the client'}. ${project.description || 'Designed to deliver a clean, responsive experience based on currently available requirements.'}${confirmedReqs.length ? `\n\nKey confirmed expectations:\n${confirmedReqs.slice(0, 4).map((r) => `• ${r}`).join('\n')}` : ''}`,
+    problemStatement: `The initial client input ("${(project.originalMessage || 'Not yet provided').slice(0, 220)}${(project.originalMessage || '').length > 220 ? '…' : ''}") lacked complete scope, feature boundaries, and technical specifications.${unresolvedQuestions.length > 0 ? ` ${unresolvedQuestions.length} clarification question(s) remain open and must be verified before production sign-off.` : ' DevBrief organized the requirements before engineering begins.'}`,
     projectObjectives: [
-      `Deliver a modern, responsive ${project.category.toLowerCase()} matching approved brand goals.`,
-      `Eliminate requirement ambiguity by implementing only the ${acceptedFeatures.length} developer-confirmed features.`,
-      'Establish a clear, testable acceptance baseline before production engineering begins.',
-      'Enable rapid client sign-off using the interactive DevBrief demo prototype.',
+      `• Deliver a responsive, maintainable ${project.category.toLowerCase()} aligned with available goals.`,
+      `• Implement confirmed features (${acceptedFeatures.length} currently accepted) without inventing missing requirements.`,
+      '• Track unresolved questions and assumptions explicitly until confirmed by the client.',
+      '• Validate user flows using an interactive demo before finalizing production code.',
+    ].join('\n'),
+    scopeOfProject: [
+      `IN SCOPE (${acceptedFeatures.length} accepted feature${acceptedFeatures.length === 1 ? '' : 's'}):`,
+      ...(acceptedFeatures.length > 0
+        ? acceptedFeatures.map((f) => `✓ ${f.name} (${f.category || 'Core'})`)
+        : ['• Pending feature confirmation on Screen 2.']),
+      ...unresolvedBlock,
+      ...assumptionsBlock,
+      '',
+      'OUT OF SCOPE (Phase 1):',
+      outOfScope,
+      '• Automated live production deployment, DNS changes, and third-party merchant KYC remain manual developer milestones.',
     ].join('\n'),
     functionalRequirements: functionalLines.join('\n'),
     nonFunctionalRequirements: meta.nfr.map((item) => `• ${item}`).join('\n'),
-    userRoles: meta.roles.map((r) => `• ${r}`).join('\n'),
-    websitePages: dynamicPages.map((p, i) => `${i + 1}. ${p}`).join('\n'),
-    uiUxRequirements: [
-      '• Clean SaaS-grade visual hierarchy with balanced spacing and consistent rounded cards.',
-      `• Primary brand accent color: ${project.demoConfig?.accentColor || '#2563EB'} with neutral slate surfaces.`,
-      '• Mobile-first responsive grid tested across desktop, tablet, and phone viewports.',
-      '• Accessible form labels, clear validation states, and smooth micro-interactions.',
-    ].join('\n'),
-    technicalRequirements: meta.stack,
-    projectScope: [
-      `IN SCOPE (${acceptedFeatures.length} Accepted Feature${acceptedFeatures.length === 1 ? '' : 's'}):`,
-      ...acceptedFeatures.map((f) => `✓ ${f.name} [${f.priority}]`),
-      '',
-      'OUT OF SCOPE (Phase 1 Exclusions):',
-      ...outOfScopeLines,
-      '• Production deployment, domain DNS changes, and live payment merchant KYC remain separate kickoff milestones.',
+    recommendedFeatures: featureBullets,
+    technologyStack: meta.stack,
+    systemArchitecture: meta.architecture,
+    databaseRequirements: meta.database,
+    developmentAndTestingPlan: [
+      '1. Clarify Pending Items: Resolve remaining unanswered questions and verify assumptions when available.',
+      '2. Setup & Scaffolding: Initialize Vite + React + Tailwind starter project and shared layout.',
+      '3. Feature Implementation: Build confirmed UI modules and interactive state/API integrations.',
+      '4. Unit & Integration Testing: Validate forms, navigation, responsive layouts, and error states.',
+      '5. UAT & Demo Verification: Review demo walkthrough and confirm final sign-off before deployment.',
     ].join('\n'),
   };
 }
 
-export const DOCUMENTATION_SECTIONS = [
-  { key: 'projectTitle', label: '1. Project Title', rows: 2 },
-  { key: 'projectOverview', label: '2. Project Overview', rows: 4 },
-  { key: 'problemStatement', label: '3. Problem Statement', rows: 4 },
-  { key: 'projectObjectives', label: '4. Project Objectives', rows: 4 },
-  { key: 'functionalRequirements', label: '5. Functional Requirements', rows: 7 },
-  { key: 'nonFunctionalRequirements', label: '6. Non-functional Requirements', rows: 4 },
-  { key: 'userRoles', label: '7. User Roles', rows: 3 },
-  { key: 'websitePages', label: '8. Website Pages', rows: 4 },
-  { key: 'uiUxRequirements', label: '9. UI/UX Requirements', rows: 4 },
-  { key: 'technicalRequirements', label: '10. Technical Requirements', rows: 3 },
-  { key: 'projectScope', label: '11. Project Scope', rows: 6 },
-];
+/**
+ * Normalizes older saved documentation objects (from earlier DevBrief version)
+ * to the updated 11-section keys without losing any edited user text.
+ */
+export function normalizeDocumentation(project, existingDoc) {
+  if (!existingDoc) return null;
+  const fresh = generateDocumentation(project);
+  return {
+    ...fresh,
+    ...existingDoc,
+    scopeOfProject: existingDoc.scopeOfProject || existingDoc.projectScope || fresh.scopeOfProject,
+    recommendedFeatures: existingDoc.recommendedFeatures || fresh.recommendedFeatures,
+    technologyStack: existingDoc.technologyStack || existingDoc.technicalRequirements || fresh.technologyStack,
+    systemArchitecture: existingDoc.systemArchitecture || fresh.systemArchitecture,
+    databaseRequirements: existingDoc.databaseRequirements || fresh.databaseRequirements,
+    developmentAndTestingPlan:
+      existingDoc.developmentAndTestingPlan || fresh.developmentAndTestingPlan,
+  };
+}
 
 /**
- * Refreshes documentation after Screen 2 feature edits while preserving
- * manual developer edits in narrative/technical sections wherever possible.
- * Only feature-driven sections (Functional Requirements, Website Pages,
- * Project Scope) are regenerated from the latest accepted/rejected feature list.
+ * Refreshes feature-driven sections while preserving developer edits in other sections.
  */
 export function refreshDocumentationWithFeatures(project, existingDoc) {
   const freshlyGenerated = generateDocumentation(project);
   if (!existingDoc) return freshlyGenerated;
+  const normalized = normalizeDocumentation(project, existingDoc);
 
   return {
-    ...existingDoc,
+    ...normalized,
     lastGeneratedAt: new Date().toISOString(),
-    projectTitle: existingDoc.projectTitle || freshlyGenerated.projectTitle,
-    projectOverview: existingDoc.projectOverview || freshlyGenerated.projectOverview,
-    problemStatement: existingDoc.problemStatement || freshlyGenerated.problemStatement,
-    projectObjectives: existingDoc.projectObjectives || freshlyGenerated.projectObjectives,
-    nonFunctionalRequirements:
-      existingDoc.nonFunctionalRequirements || freshlyGenerated.nonFunctionalRequirements,
-    userRoles: existingDoc.userRoles || freshlyGenerated.userRoles,
-    uiUxRequirements: existingDoc.uiUxRequirements || freshlyGenerated.uiUxRequirements,
-    technicalRequirements:
-      existingDoc.technicalRequirements || freshlyGenerated.technicalRequirements,
-    // Always sync feature-driven sections with latest accepted/rejected/removed features
+    scopeOfProject: freshlyGenerated.scopeOfProject,
     functionalRequirements: freshlyGenerated.functionalRequirements,
-    websitePages: freshlyGenerated.websitePages,
-    projectScope: freshlyGenerated.projectScope,
+    recommendedFeatures: freshlyGenerated.recommendedFeatures,
   };
 }
 
@@ -232,11 +236,10 @@ export function formatDocumentationAsText(doc, project) {
   if (!doc) return '';
   const header = [
     '========================================',
-    'DEVBRIEF — PROJECT SPECIFICATION BRIEF',
-    `Project: ${project?.name || doc.projectTitle}`,
+    'DEVBRIEF — PROJECT DOCUMENTATION',
+    `Project: ${project?.name || doc.projectTitle || 'Untitled'}`,
     `Client Reference: ${project?.clientReference || 'N/A'}`,
     `Category: ${project?.category || 'N/A'}`,
-    `Status: ${project?.status || 'Documentation Ready'}`,
     `Generated: ${new Date(doc.lastGeneratedAt || Date.now()).toLocaleString()}`,
     '========================================',
     '',
@@ -249,5 +252,5 @@ export function formatDocumentationAsText(doc, project) {
     '',
   ]);
 
-  return [...header, ...body, 'Prepared internally with DevBrief (Developer-Only Workspace).'].join('\n');
+  return [...header, ...body, 'Prepared with DevBrief (Developer-Only Workspace).'].join('\n');
 }

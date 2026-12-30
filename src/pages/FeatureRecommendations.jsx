@@ -1,40 +1,41 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
-  Search,
-  Plus,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  HelpCircle,
-  RefreshCw,
-  X,
+  Send,
   Sparkles,
-  MessageSquareWarning,
-  Wand2,
-  Loader2,
+  User,
+  FileText,
+  ArrowRight,
+  Columns2,
+  MessageSquare,
+  CheckCircle2,
+  Mic,
+  MicOff,
+  HelpCircle,
+  X,
+  ArrowLeft,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  createCustomFeature,
-  generateFeatureRecommendations,
-  suggestAdditionalFeatures,
-  inferFeatureCategory,
-} from '../utils/analysisSimulator';
-import { FEATURE_CATEGORIES } from '../utils/constants';
-import ProgressStepper from '../components/ProgressStepper';
-import FeatureCard from '../components/FeatureCard';
-import StatusBadge from '../components/StatusBadge';
-import ConfirmModal from '../components/ConfirmModal';
+  createChatMessage,
+  buildInitialFeatureWelcome,
+  generateFeatureChatReply,
+  partitionClarificationQuestions,
+  findPendingDependencyNote,
+} from '../utils/chatSimulator';
+import { generateFeatureRecommendations } from '../utils/analysisSimulator';
+import {
+  generateDocumentation,
+  refreshDocumentationWithFeatures,
+} from '../utils/documentationGenerator';
+import ChatMessageContent from '../components/ChatMessageContent';
+import DocumentationEditor from '../components/DocumentationEditor';
 
-const STATUS_LABELS = {
-  accepted: 'Accepted (YES)',
-  rejected: 'Rejected (NO)',
-  clarify: 'Needs Clarification',
-  pending: 'Pending Review',
-};
+const QUICK_PROMPTS = [
+  'What depends on unanswered questions?',
+  'Suggest additional security features',
+  'Show current features',
+];
 
 export default function FeatureRecommendations() {
   const { id } = useParams();
@@ -46,717 +47,594 @@ export default function FeatureRecommendations() {
     getProjectById,
     setActiveProjectId,
     updateProject,
-    regenerateProjectDocs,
     pushToast,
   } = useApp();
 
   const project = (id ? getProjectById(id) : activeProject) || projects[0] || null;
 
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('All');
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [featureToDelete, setFeatureToDelete] = useState(null);
+  const [input, setInput] = useState('');
+  const [typing, setTyping] = useState(false);
+  const [viewMode, setViewMode] = useState(
+    project?.documentation ? 'split' : 'chat'
+  ); // chat | split | docs
+  const [listening, setListening] = useState(false);
 
-  const [customName, setCustomName] = useState('');
-  const [customDesc, setCustomDesc] = useState('');
-  const [customCategory, setCustomCategory] = useState('Custom');
-  const [customWhy, setCustomWhy] = useState('');
-  const [customPriority, setCustomPriority] = useState('Medium');
-
-  // AI suggestion panel state
-  const [aiSuggestOpen, setAiSuggestOpen] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState([]);
-
-  const cameFromDemoReview =
-    Boolean(location.state?.fromDemoReview) ||
-    project?.demoReviewStatus === 'Changes Required' ||
-    Boolean(project?.documentation);
-
-  const reviewFeedbackNote =
-    location.state?.feedbackNote || project?.demoFeedbackDraft || '';
+  const recognitionRef = useRef(null);
+  const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    if (project?.id) {
-      setActiveProjectId(project.id);
-      if (!project.features || project.features.length === 0) {
-        updateProject(project.id, {
-          features: generateFeatureRecommendations(project.category),
-        });
+    if (!project?.id) return;
+    setActiveProjectId(project.id);
+    setViewMode(project.documentation ? 'split' : 'chat');
+
+    const patch = {};
+    if (!project.features || project.features.length === 0) {
+      patch.features = generateFeatureRecommendations(project.category);
+    }
+    if (!project.featureChat || project.featureChat.length === 0) {
+      const seededProject = {
+        ...project,
+        features: patch.features || project.features,
+      };
+      patch.featureChat = [buildInitialFeatureWelcome(seededProject)];
+    }
+    if (Object.keys(patch).length > 0) {
+      updateProject(project.id, patch);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id]);
+
+  // If navigated from Screen 3 "Changes required → Edit Features", show feedback context inside chat
+  useEffect(() => {
+    const note = location.state?.feedbackNote;
+    if (project?.id && location.state?.fromDemoReview) {
+      navigate(location.pathname, { replace: true, state: {} });
+      if (note) {
+        const msg = createChatMessage(
+          'assistant',
+          `You returned from **Screen 3** with the following demo feedback:\n\n> ${note}\n\nTell me which features to add, remove, or modify. When done, click **Generate Project Documentation** (or **Update & Preview Demo**) to refresh the document and demo.`
+        );
+        updateProject(project.id, (curr) => ({
+          featureChat: [...(curr.featureChat || []), msg],
+        }));
       }
     }
-  }, [project?.id, project?.category, project?.features?.length, setActiveProjectId, updateProject]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state?.fromDemoReview, project?.id]);
 
-  const features = project?.features || [];
+  const messages = project?.featureChat || [];
+  const acceptedFeatures = useMemo(
+    () => (project?.features || []).filter((f) => f.status === 'accepted'),
+    [project?.features]
+  );
 
-  const counts = useMemo(() => {
-    return {
-      accepted: features.filter((f) => f.status === 'accepted').length,
-      rejected: features.filter((f) => f.status === 'rejected').length,
-      pending: features.filter((f) => f.status === 'pending').length,
-      clarify: features.filter((f) => f.status === 'clarify').length,
-    };
-  }, [features]);
+  const qStats = useMemo(() => partitionClarificationQuestions(project), [project]);
+  const pendingQuestions = useMemo(
+    () => [...qStats.unanswered, ...qStats.awaitingClient],
+    [qStats.unanswered, qStats.awaitingClient]
+  );
 
-  const availableCategories = useMemo(() => {
-    const set = new Set(features.map((f) => f.category || inferFeatureCategory(f.key, f.name)));
-    return ['All', ...Array.from(set)];
-  }, [features]);
-
-  const filteredFeatures = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return features.filter((f) => {
-      const cat = f.category || inferFeatureCategory(f.key, f.name);
-      if (filterStatus !== 'All' && f.status !== filterStatus) return false;
-      if (categoryFilter !== 'All' && cat !== categoryFilter) return false;
-      if (
-        q &&
-        !`${f.name} ${f.description} ${cat} ${f.whyRecommended} ${f.priority}`
-          .toLowerCase()
-          .includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [features, search, filterStatus, categoryFilter]);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, typing]);
 
   if (!project) {
     return (
       <div className="card p-10 text-center">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">No project selected</h2>
-        <Link to="/projects/new" className="btn-primary mt-4">
-          Create New Project
+        <h2 className="text-base font-semibold text-[#0F172A] dark:text-white">
+          No project selected
+        </h2>
+        <Link to="/projects/new" className="btn-primary mt-4 text-xs">
+          New Project
         </Link>
       </div>
     );
   }
 
-  const handleStatusChange = (featId, nextStatus) => {
-    const target = features.find((f) => f.id === featId);
-    if (!target || target.status === nextStatus) return;
+  const sendMessage = async (textToSend) => {
+    const trimmed = (textToSend || '').trim();
+    if (!trimmed || typing) return;
 
-    const next = features.map((f) => (f.id === featId ? { ...f, status: nextStatus } : f));
-    const hasExistingDocs = Boolean(project.documentation);
+    const userMsg = createChatMessage('user', trimmed);
+    updateProject(project.id, (curr) => ({
+      featureChat: [...(curr.featureChat || []), userMsg],
+    }));
 
-    updateProject(
-      project.id,
-      {
-        features: next,
-        pendingDemoRefresh: hasExistingDocs ? true : project.pendingDemoRefresh,
-        status:
-          project.status === 'Client Approved' ||
-          project.status === 'Ready for Development' ||
-          project.status === 'Demo Ready'
-            ? project.status
-            : 'Feature Selection Completed',
-      },
-      {
-        type: 'feature_decision',
-        action: 'Feature Decision Changed',
-        detail: `"${target.name}" changed from ${STATUS_LABELS[target.status] || target.status} to ${STATUS_LABELS[nextStatus]}.`,
-      }
-    );
-  };
+    setInput('');
+    setTyping(true);
 
-  const handleEditFeature = (featId, patch) => {
-    const target = features.find((f) => f.id === featId);
-    if (!target) return;
-    const oldCat = target.category || inferFeatureCategory(target.key, target.name);
-    const changes = [];
-    if (patch.name && patch.name !== target.name) {
-      changes.push(`name "${target.name}" → "${patch.name}"`);
-    }
-    if (patch.category && patch.category !== oldCat) {
-      changes.push(`category "${oldCat}" → "${patch.category}"`);
-    }
-    if (patch.description && patch.description !== target.description) {
-      changes.push('description updated');
-    }
-
-    const next = features.map((f) => (f.id === featId ? { ...f, ...patch } : f));
-    updateProject(
-      project.id,
-      {
-        features: next,
-        pendingDemoRefresh: Boolean(project.documentation) ? true : project.pendingDemoRefresh,
-      },
-      {
-        type: 'feature_edited',
-        action: 'Feature Edited',
-        detail: `Updated "${patch.name || target.name}"${changes.length ? ` (${changes.join(', ')})` : ''}.`,
-      }
-    );
-    pushToast(`Saved changes to "${patch.name || target.name}".`, 'success');
-  };
-
-  const confirmDeleteFeature = () => {
-    if (!featureToDelete) return;
-    const next = features.filter((f) => f.id !== featureToDelete.id);
-    updateProject(
-      project.id,
-      {
-        features: next,
-        pendingDemoRefresh: Boolean(project.documentation) ? true : project.pendingDemoRefresh,
-      },
-      {
-        type: 'feature_removed',
-        action: 'Feature Removed',
-        detail: `Removed "${featureToDelete.name}" (${featureToDelete.category || inferFeatureCategory(featureToDelete.key, featureToDelete.name)}) from project feature list.`,
-      }
-    );
-    pushToast(`Removed "${featureToDelete.name}".`, 'info');
-    setFeatureToDelete(null);
-  };
-
-  const handleAcceptAll = () => {
-    const next = features.map((f) => ({ ...f, status: 'accepted' }));
-    updateProject(
-      project.id,
-      {
-        features: next,
-        pendingDemoRefresh: Boolean(project.documentation) ? true : project.pendingDemoRefresh,
-      },
-      {
-        type: 'feature_decision',
-        action: 'Feature Decisions Updated',
-        detail: `Marked all ${features.length} features as Accepted (YES).`,
-      }
-    );
-    pushToast('All recommended features marked YES.', 'success');
-  };
-
-  const handleAddCustom = (e) => {
-    e.preventDefault();
-    if (!customName.trim() || !customDesc.trim()) {
-      pushToast('Please enter both feature name and description.', 'warning');
-      return;
-    }
-    const created = createCustomFeature({
-      name: customName,
-      description: customDesc,
-      category: customCategory,
-      whyRecommended: customWhy,
-      priority: customPriority,
-      status: 'accepted',
-      isCustom: true,
-    });
-    updateProject(
-      project.id,
-      {
-        features: [created, ...features],
-        pendingDemoRefresh: Boolean(project.documentation) ? true : project.pendingDemoRefresh,
-      },
-      {
-        type: 'feature_added',
-        action: 'Feature Added',
-        detail: `Added custom feature "${created.name}" [${created.category}] as Accepted.`,
-      }
-    );
-    setCustomName('');
-    setCustomDesc('');
-    setCustomCategory('Custom');
-    setCustomWhy('');
-    setCustomPriority('Medium');
-    setAddModalOpen(false);
-    pushToast(`Added "${created.name}" to project scope.`, 'success');
-  };
-
-  const handleRequestAiSuggestions = async () => {
-    setAiSuggestOpen(true);
-    setAiLoading(true);
     try {
-      const suggestions = await suggestAdditionalFeatures(project);
-      setAiSuggestions(suggestions);
+      const result = await generateFeatureChatReply(project, trimmed);
+      updateProject(
+        project.id,
+        (curr) => {
+          const nextFeatures = result.updatedFeatures || curr.features;
+          const changed = Boolean(result.updatedFeatures);
+          const hasDocsOrDemo = Boolean(curr.documentation || curr.demoConfig?.revision > 1);
+          const prevSync = curr.syncState || {};
+          const nextConflicts = result.conflicts?.length
+            ? Array.from(new Set([...(prevSync.reqConflicts || []), ...result.conflicts]))
+            : prevSync.reqConflicts || [];
+
+          return {
+            featureChat: [...(curr.featureChat || []), result.message],
+            features: nextFeatures,
+            pendingDemoRefresh: changed ? hasDocsOrDemo : curr.pendingDemoRefresh,
+            syncState: changed
+              ? {
+                  ...prevSync,
+                  demoOutdated: hasDocsOrDemo,
+                  outdatedReason: `Feature modified on Screen 2: ${result.historyEntry?.action || 'Scope updated'}`,
+                  affectedDocSections: Array.from(
+                    new Set([
+                      ...(prevSync.affectedDocSections || []),
+                      'scopeOfProject',
+                      'functionalRequirements',
+                      'recommendedFeatures',
+                    ])
+                  ),
+                  reqConflicts: nextConflicts,
+                }
+              : prevSync,
+            // Reset demo approval whenever relevant feature changes occur
+            demoReviewStatus:
+              changed && curr.demoReviewStatus === 'Demo Approved'
+                ? 'Pending Review'
+                : curr.demoReviewStatus,
+            demoApprovedAt:
+              changed && curr.demoReviewStatus === 'Demo Approved'
+                ? null
+                : curr.demoApprovedAt,
+          };
+        },
+        result.historyEntry
+      );
     } finally {
-      setAiLoading(false);
+      setTyping(false);
     }
   };
 
-  const handleAddAiSuggestion = (suggestion) => {
-    const created = createCustomFeature({
-      name: suggestion.name,
-      description: suggestion.description,
-      category: suggestion.category,
-      whyRecommended: suggestion.whyRecommended,
-      priority: suggestion.priority,
-      status: 'accepted',
-      isCustom: false,
-    });
+  const toggleVoice = () => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      pushToast('Voice input is not supported in this browser.', 'warning');
+      return;
+    }
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    try {
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-IN';
+      rec.interimResults = true;
+      const base = input ? `${input.trim()} ` : '';
+      rec.onstart = () => setListening(true);
+      rec.onresult = (e) => {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+        setInput(`${base}${t}`.trimStart());
+      };
+      rec.onerror = () => {
+        setListening(false);
+        pushToast('Voice recognition failed. Please type manually.', 'warning');
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  };
+
+  const handleGenerateDocs = () => {
+    const hasDocs = Boolean(project.documentation);
+    const updatedDoc = hasDocs
+      ? refreshDocumentationWithFeatures(project, project.documentation)
+      : generateDocumentation(project);
+
+    const shouldBump = Boolean(project.pendingDemoRefresh || hasDocs);
+    const nextRev = shouldBump
+      ? (project.demoConfig?.revision || 1) + 1
+      : project.demoConfig?.revision || 1;
+
     updateProject(
       project.id,
       {
-        features: [created, ...features],
-        pendingDemoRefresh: Boolean(project.documentation) ? true : project.pendingDemoRefresh,
+        documentation: updatedDoc,
+        pendingDemoRefresh: false,
+        stage: project.stage === 'approved' ? 'approved' : 'documentation',
+        status:
+          project.status === 'Client Approved' || project.status === 'Ready for Development'
+            ? project.status
+            : 'Documentation Ready',
+        demoConfig: { ...(project.demoConfig || {}), revision: nextRev },
+        demoReviewStatus: shouldBump ? 'Pending Review' : project.demoReviewStatus || 'Pending Review',
+        demoApprovedAt: shouldBump ? null : project.demoApprovedAt || null,
       },
       {
-        type: 'feature_added',
-        action: 'AI-Suggested Feature Added',
-        detail: `Added "${created.name}" [${created.category}] from AI suggestions as Accepted.`,
+        type: 'docs_updated',
+        action: hasDocs ? 'Documentation Updated' : 'Documentation Generated',
+        detail: `Generated 11-section documentation from ${acceptedFeatures.length} accepted feature(s).`,
       }
     );
-    setAiSuggestions((prev) => prev.filter((item) => item.name !== suggestion.name));
-    pushToast(`Added AI suggestion "${created.name}".`, 'success');
+
+    if (viewMode === 'chat') setViewMode('split');
+    pushToast(
+      hasDocs
+        ? 'Documentation refreshed with latest features!'
+        : 'Project documentation generated!',
+      'success'
+    );
   };
 
-  const handleUpdateDocsAndDemo = () => {
-    if (counts.accepted === 0) {
-      pushToast('Accept at least one feature (click YES) before updating documentation & demo.', 'warning');
-      return;
+  const handleSaveDocs = (nextDoc) => {
+    updateProject(
+      project.id,
+      { documentation: nextDoc },
+      {
+        type: 'docs_updated',
+        action: 'Documentation Edited',
+        detail: 'Developer edited and saved project documentation on Screen 2.',
+      }
+    );
+  };
+
+  // Non-blocking Screen 2 -> Screen 3 navigation.
+  // Saves conversation, features, unanswered Screen 1 questions, and auto-drafts documentation if missing.
+  const handleContinueToDemoPreview = () => {
+    const hasDocs = Boolean(project.documentation);
+    const nextDoc = hasDocs
+      ? project.documentation
+      : generateDocumentation(project, { isAutoDraft: true });
+
+    const ensuredFeatures =
+      project.features && project.features.length > 0
+        ? project.features
+        : generateFeatureRecommendations(project.category);
+
+    updateProject(
+      project.id,
+      (curr) => ({
+        features: ensuredFeatures,
+        featureChat: curr.featureChat || messages,
+        documentation: nextDoc,
+        pendingDemoRefresh: false,
+        stage: curr.stage === 'approved' ? 'approved' : 'documentation',
+        status:
+          curr.status === 'Client Approved' || curr.status === 'Ready for Development'
+            ? curr.status
+            : 'Demo Ready',
+      }),
+      !hasDocs
+        ? {
+            type: 'docs_updated',
+            action: 'Initial Draft Documentation Created',
+            detail:
+              pendingQuestions.length > 0
+                ? `Auto-generated preliminary draft before Screen 3 (${pendingQuestions.length} unanswered question(s) flagged).`
+                : 'Auto-generated initial documentation draft before opening Screen 3 demo preview.',
+          }
+        : null
+    );
+
+    if (!hasDocs) {
+      pushToast(
+        pendingQuestions.length > 0
+          ? `Draft brief created (${pendingQuestions.length} unresolved question(s) labeled). Opening Demo Preview.`
+          : 'Initial documentation draft created. Opening Demo Preview.',
+        'info'
+      );
     }
-    const hasExistingDocs = Boolean(project.documentation);
-    const shouldResetReview = Boolean(project.pendingDemoRefresh || hasExistingDocs);
 
-    regenerateProjectDocs(project.id, {
-      preserveEdits: hasExistingDocs,
-      resetDemoReview: shouldResetReview,
-    });
-
-    navigate(`/projects/${project.id}/documentation`, {
-      state: { demoUpdated: hasExistingDocs },
-    });
+    navigate(`/projects/${project.id}/documentation`);
   };
-
-  const confirmedReqs = (project.analysis?.confirmed || []).slice(0, 4);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <ProgressStepper projectId={project.id} activeStep={2} project={project} />
-
+    <div className="flex h-[calc(100vh-7.5rem)] min-h-[580px] flex-col gap-3">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              {project.name}
-            </h1>
-            <StatusBadge status={project.status} />
-            {project.pendingDemoRefresh && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                Unsynced feature changes
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Add, edit, accept (YES), reject (NO), or remove features. Only accepted features appear in documentation &amp; demo preview.
+          <h1 className="text-lg font-bold tracking-tight text-[#0F172A] dark:text-white sm:text-xl">
+            AI Feature Recommendations &amp; Documentation
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Discuss recommended features with AI and prepare the complete project documentation. · <span className="font-medium text-slate-700 dark:text-slate-300">{project.name}</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={handleRequestAiSuggestions} className="btn-secondary text-xs">
-            <Wand2 className="h-4 w-4 text-[#7C3AED]" />
-            Suggest AI Features
+          {project.documentation && (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
+              {[
+                { id: 'chat', icon: MessageSquare, label: 'Chat' },
+                { id: 'split', icon: Columns2, label: 'Split' },
+                { id: 'docs', icon: FileText, label: 'Docs' },
+              ].map((btn) => {
+                const Icon = btn.icon;
+                return (
+                  <button
+                    key={btn.id}
+                    onClick={() => setViewMode(btn.id)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      viewMode === btn.id
+                        ? 'bg-[#0F172A] text-white dark:bg-[#2563EB]'
+                        : 'text-slate-500 hover:text-[#0F172A] dark:text-slate-400'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{btn.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button onClick={handleGenerateDocs} className="btn-secondary px-3 py-2 text-xs">
+            <FileText className="h-3.5 w-3.5" />
+            {project.documentation ? 'Update Documentation' : 'Generate Documentation'}
           </button>
-          <button onClick={() => setAddModalOpen(true)} className="btn-secondary text-xs">
-            <Plus className="h-4 w-4" />
-            Add Feature
+
+          <button
+            type="button"
+            onClick={handleContinueToDemoPreview}
+            className="btn-primary px-3.5 py-2 text-xs"
+          >
+            Continue to Demo Preview
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
-          <button onClick={handleUpdateDocsAndDemo} className="btn-primary text-xs sm:text-sm">
-            <RefreshCw className="h-4 w-4" />
-            {cameFromDemoReview ? 'Update Documentation & Demo' : 'Generate Project Documentation'}
+        </div>
+      </div>
+
+      {/* Screen 1 Requirement Change Sync Notice */}
+      {(project.syncState?.affectedFeatures || []).length > 0 && (
+        <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-200">
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              Screen 1 Requirements Changed — Features May Be Affected
+            </div>
+            <p className="text-[11px] opacity-90">
+              {project.syncState.affectedFeatures
+                .slice(0, 3)
+                .map((a) => `${a.featureName} (${a.suggestion})`)
+                .join(' · ')}
+            </p>
+          </div>
+          <button
+            onClick={() =>
+              updateProject(project.id, (curr) => ({
+                syncState: { ...(curr.syncState || {}), affectedFeatures: [] },
+              }))
+            }
+            aria-label="Dismiss affected features notice"
+            className="rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Notice when new answers were added on Screen 1 */}
+      {project.pendingFeatureReview && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-2 text-xs text-slate-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-slate-200">
+          <span>
+            New clarification answers were added on <strong>Screen 1</strong>. Review whether any accepted features or documentation need updates.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => sendMessage('Show current features')}
+              className="font-semibold text-[#2563EB] hover:underline dark:text-blue-400"
+            >
+              Review with AI
+            </button>
+            <button
+              onClick={() => updateProject(project.id, { pendingFeatureReview: false })}
+              aria-label="Dismiss review notice"
+              className="text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Compact Accepted Features Summary Strip (No YES/NO/SKIP buttons) */}
+      <div className="card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A] dark:text-white">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            Accepted Features ({acceptedFeatures.length}):
+          </span>
+          {acceptedFeatures.length === 0 ? (
+            <span className="text-xs text-slate-400">
+              Ask AI below to add features (e.g., &ldquo;Add online ordering&rdquo;).
+            </span>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {acceptedFeatures.map((f) => {
+                const depNote = findPendingDependencyNote(f, pendingQuestions);
+                return (
+                  <span
+                    key={f.id}
+                    title={depNote || f.description}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                      depNote
+                        ? 'border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {depNote && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                    {f.name}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {pendingQuestions.length > 0 && (
+          <Link
+            to={`/projects/${project.id}/requirements`}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+            title="Return to Screen 1 to answer pending clarification questions"
+          >
+            <HelpCircle className="h-3 w-3" />
+            {pendingQuestions.length} unanswered · Revisit Screen 1
+          </Link>
+        )}
+      </div>
+
+      {/* Main Workspace: Chat / Split / Documentation */}
+      <div
+        className={`grid min-h-0 flex-1 gap-4 ${
+          viewMode === 'split' && project.documentation
+            ? 'grid-cols-1 lg:grid-cols-2'
+            : 'grid-cols-1'
+        }`}
+      >
+        {(viewMode === 'chat' || viewMode === 'split' || !project.documentation) && (
+          <div className="card flex min-h-0 flex-col overflow-hidden">
+            {/* Messages */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
+              {messages.map((msg) => {
+                const isUser = msg.role === 'user';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+                  >
+                    {!isUser && (
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">
+                        <Sparkles className="h-3.5 w-3.5" />
+                      </div>
+                    )}
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                        isUser
+                          ? 'bg-[#0F172A] text-white dark:bg-[#2563EB]'
+                          : 'border border-slate-200/90 bg-slate-50/70 text-slate-800 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-100'
+                      }`}
+                    >
+                      <ChatMessageContent content={msg.content} isUser={isUser} />
+                    </div>
+                    {isUser && (
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                        <User className="h-3.5 w-3.5" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {typing && (
+                <div className="flex items-start gap-2.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/60">
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.2s]" />
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.1s]" />
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-slate-400" />
+                  </div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Quick Prompt Suggestions + Input */}
+            <div className="border-t border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {QUICK_PROMPTS.map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => sendMessage(q)}
+                    disabled={typing}
+                    className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2 focus-within:border-[#2563EB] focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-800/60">
+                <textarea
+                  rows={1}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      sendMessage(input);
+                    }
+                  }}
+                  placeholder='e.g. "Add online ordering", "Remove customer login", "Modify table booking..."'
+                  className="max-h-28 min-h-[34px] flex-1 resize-y bg-transparent py-1 text-sm text-[#0F172A] placeholder-slate-400 focus:outline-none dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={toggleVoice}
+                  aria-label="Toggle voice input"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    listening
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendMessage(input)}
+                  disabled={typing || !input.trim()}
+                  aria-label="Send message"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white hover:bg-[#1D4ED8] disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(viewMode === 'docs' || viewMode === 'split') && project.documentation && (
+          <div className="min-h-0">
+            <DocumentationEditor
+              project={project}
+              onSave={handleSaveDocs}
+              onRegenerate={handleGenerateDocs}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Non-Blocking Navigation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-slate-900">
+        <Link
+          to={`/projects/${project.id}/requirements`}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#2563EB] dark:text-slate-300 dark:hover:text-blue-400"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Screen 1 (Requirements)
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {pendingQuestions.length > 0 && (
+            <span className="hidden text-[11px] text-amber-700 dark:text-amber-300 sm:inline">
+              {pendingQuestions.length} clarification question{pendingQuestions.length === 1 ? '' : 's'} still pending — you can still preview the demo.
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleContinueToDemoPreview}
+            className="btn-primary px-4 py-2 text-xs sm:text-sm"
+          >
+            Continue to Demo Preview
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>
-
-      {/* Screen 3 Modification Context Banner */}
-      {(reviewFeedbackNote || project.demoReviewStatus === 'Changes Required') && (
-        <div className="card border-l-4 border-l-orange-500 bg-orange-50/60 p-4 dark:bg-orange-950/20">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-orange-700 dark:text-orange-400">
-                <MessageSquareWarning className="h-4 w-4" />
-                Editing Features from Screen 3 Demo Review
-              </div>
-              <p className="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">
-                {reviewFeedbackNote
-                  ? `Requested changes: “${reviewFeedbackNote}”`
-                  : 'Modify features directly below — no need to revisit Screen 1. Click “Update Documentation & Demo” when ready.'}
-              </p>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                All previous feature selections are preserved. When you click <strong>Update Documentation &amp; Demo</strong>, the demo review status resets to <strong>Pending Review</strong> for another check.
-              </p>
-            </div>
-            <button onClick={handleUpdateDocsAndDemo} className="btn-primary shrink-0 px-3.5 py-2 text-xs">
-              Update Documentation &amp; Demo
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Confirmed Requirements Context Strip */}
-      {confirmedReqs.length > 0 && (
-        <div className="card border-l-4 border-l-[#16A34A] p-4">
-          <div className="text-xs font-bold uppercase tracking-wide text-[#16A34A]">
-            Confirmed Requirements Context ({project.category})
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {confirmedReqs.map((req) => (
-              <span
-                key={req.id}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-green-50 px-2.5 py-1 text-xs font-medium text-green-800 dark:bg-green-950/40 dark:text-green-300"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                {req.text}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Counters */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="card flex items-center gap-3 p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-[#16A34A] dark:bg-green-950/60">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {counts.accepted}
-            </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Accepted Features
-            </div>
-          </div>
-        </div>
-
-        <div className="card flex items-center gap-3 p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/60 dark:text-red-400">
-            <XCircle className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {counts.rejected}
-            </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Rejected Features
-            </div>
-          </div>
-        </div>
-
-        <div className="card flex items-center gap-3 p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            <Clock className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {counts.pending}
-            </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Pending Features
-            </div>
-          </div>
-        </div>
-
-        <div className="card flex items-center gap-3 p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-            <HelpCircle className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {counts.clarify}
-            </div>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Needs Clarification
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Filter bar */}
-      <div className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search features by name, category, or keyword..."
-              className="input-field pl-10"
-            />
-          </div>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by feature category"
-            className="input-field w-auto min-w-[165px]"
-          >
-            {availableCategories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'All' ? 'All Categories' : cat}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'All', label: 'All' },
-            { id: 'accepted', label: 'Accepted' },
-            { id: 'rejected', label: 'Rejected' },
-            { id: 'pending', label: 'Pending' },
-            { id: 'clarify', label: 'Clarify' },
-          ].map((pill) => (
-            <button
-              key={pill.id}
-              onClick={() => setFilterStatus(pill.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                filterStatus === pill.id
-                  ? 'bg-[#7C3AED] text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-          <button
-            onClick={handleAcceptAll}
-            className="ml-1 rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-100 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300"
-          >
-            Accept All
-          </button>
-        </div>
-      </div>
-
-      {/* Feature Cards Grid */}
-      {filteredFeatures.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-slate-500">
-          No features match your current search or filter.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredFeatures.map((feat) => (
-            <FeatureCard
-              key={feat.id}
-              feature={feat}
-              onStatusChange={handleStatusChange}
-              onEdit={handleEditFeature}
-              onDelete={(item) => setFeatureToDelete(item)}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Bottom Navigation Strip */}
-      <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
-        <Link to={`/projects/${project.id}/requirements`} className="btn-secondary text-xs">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Screen 1
-        </Link>
-        <div className="text-center text-xs text-slate-500 dark:text-slate-400">
-          <strong className="text-slate-900 dark:text-white">{counts.accepted}</strong> accepted feature{counts.accepted === 1 ? '' : 's'} synced to documentation &amp; demo preview.
-        </div>
-        <button onClick={handleUpdateDocsAndDemo} className="btn-primary px-6 py-2.5 text-sm">
-          <Sparkles className="h-4 w-4" />
-          {cameFromDemoReview ? 'Update Documentation & Demo' : 'Generate Project Documentation'}
-          <ArrowRight className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Add Custom Feature Modal */}
-      {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <form onSubmit={handleAddCustom} className="card w-full max-w-lg p-6 shadow-2xl animate-slide-up">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Add New Feature
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Add a custom project feature directly to this project&apos;s feature list.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAddModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="label-text">Feature Name *</label>
-                  <input
-                    type="text"
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    placeholder="e.g., WhatsApp Order Confirmation"
-                    className="input-field"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Feature Category *</label>
-                  <select
-                    value={customCategory}
-                    onChange={(e) => setCustomCategory(e.target.value)}
-                    className="input-field"
-                  >
-                    {FEATURE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="label-text">Description *</label>
-                <textarea
-                  rows={3}
-                  value={customDesc}
-                  onChange={(e) => setCustomDesc(e.target.value)}
-                  placeholder="Explain clearly what this feature does..."
-                  className="input-field"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="label-text">Priority</label>
-                  <select
-                    value={customPriority}
-                    onChange={(e) => setCustomPriority(e.target.value)}
-                    className="input-field"
-                  >
-                    <option>Critical</option>
-                    <option>High</option>
-                    <option>Medium</option>
-                    <option>Low</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-text">Rationale (Optional)</label>
-                  <input
-                    type="text"
-                    value={customWhy}
-                    onChange={(e) => setCustomWhy(e.target.value)}
-                    placeholder="Requested during demo review"
-                    className="input-field"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => setAddModalOpen(false)} className="btn-secondary">
-                Cancel
-              </button>
-              <button type="submit" className="btn-primary">
-                <Plus className="h-4 w-4" /> Add &amp; Accept
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* AI Feature Suggestions Modal */}
-      {aiSuggestOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="card flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden shadow-2xl animate-slide-up">
-            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#7C3AED] dark:text-purple-400">
-                  <Sparkles className="h-4 w-4" /> Simulated AI Suggestions
-                </div>
-                <h3 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
-                  Context-Aware Feature Ideas for {project.name}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Generated from project category, current features, and any Screen 3 review feedback.
-                </p>
-              </div>
-              <button
-                onClick={() => setAiSuggestOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              {aiLoading ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-[#7C3AED]" />
-                  <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-                    Analyzing project context &amp; feedback notes...
-                  </p>
-                </div>
-              ) : aiSuggestions.length === 0 ? (
-                <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500 dark:bg-slate-800/50">
-                  All preset AI suggestions for <strong>{project.category}</strong> are already in your feature list! Use <strong>Add Feature</strong> to create custom items anytime.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {aiSuggestions.map((item) => (
-                    <div
-                      key={item.name}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center dark:border-slate-700"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {item.name}
-                          </h4>
-                          <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
-                            {item.category}
-                          </span>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {item.priority}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                          {item.description}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#2563EB] dark:text-cyan-400">
-                          {item.whyRecommended}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleAddAiSuggestion(item)}
-                        className="btn-success shrink-0 px-3 py-2 text-xs"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add &amp; Accept
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end border-t border-slate-200 px-6 py-3 dark:border-slate-800">
-              <button onClick={() => setAiSuggestOpen(false)} className="btn-secondary text-xs">
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Remove Feature Confirmation Modal */}
-      <ConfirmModal
-        open={Boolean(featureToDelete)}
-        title="Remove Feature"
-        message={
-          featureToDelete ? (
-            <>
-              Are you sure you want to remove <strong>{featureToDelete.name}</strong> from this project? It will be excluded from documentation and the demo preview when you click <strong>Update Documentation &amp; Demo</strong>.
-            </>
-          ) : (
-            ''
-          )
-        }
-        confirmLabel="Remove Feature"
-        onCancel={() => setFeatureToDelete(null)}
-        onConfirm={confirmDeleteFeature}
-      />
     </div>
   );
 }

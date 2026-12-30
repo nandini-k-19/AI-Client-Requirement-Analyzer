@@ -141,7 +141,8 @@ export async function simulateRequirementsAnalysis(project) {
     question: q.question,
     reason: q.reason,
     priority: q.priority || 'Medium',
-    status: 'Draft', // Draft | Sent to Client | Answered | Confirmed | Unresolved
+    status: 'Unanswered', // Answered | Unanswered | Awaiting Client Response | Not Applicable
+    unknown: false,
     clientResponse: '',
     updatedAt: new Date().toISOString(),
   }));

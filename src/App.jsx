@@ -11,6 +11,7 @@ import RequirementsAnalysis from './pages/RequirementsAnalysis';
 import FeatureRecommendations from './pages/FeatureRecommendations';
 import Documentation from './pages/Documentation';
 import DemoPreviewPage from './pages/DemoPreview';
+import GeneratedWebsite from './pages/GeneratedWebsite';
 import MyProjects from './pages/MyProjects';
 import ProjectDetails from './pages/ProjectDetails';
 import Settings from './pages/Settings';
@@ -54,12 +55,14 @@ export default function App() {
             <Route path="/projects/:id/features" element={<FeatureRecommendations />} />
             <Route path="/projects/:id/documentation" element={<Documentation />} />
             <Route path="/projects/:id/demo" element={<DemoPreviewPage />} />
+            <Route path="/projects/:id/website" element={<GeneratedWebsite />} />
 
-            {/* Convenience sidebar routes that open the active project */}
+            {/* Convenience top-nav routes that open the active project */}
             <Route path="/requirements" element={<RequirementsAnalysis />} />
             <Route path="/features" element={<FeatureRecommendations />} />
             <Route path="/documentation" element={<Documentation />} />
             <Route path="/demo-preview" element={<DemoPreviewPage />} />
+            <Route path="/website" element={<GeneratedWebsite />} />
 
             <Route path="/settings" element={<Settings />} />
           </Route>

@@ -186,6 +186,21 @@ export function AppProvider({ children }) {
       createdAt: now,
       updatedAt: now,
       analysis: null,
+      updatedRequirements: [],
+      requirementChat: payload.requirementChat || [],
+      featureChat: [],
+      documentationVersions: [],
+      demoVersions: [],
+      syncState: {
+        demoOutdated: false,
+        outdatedReason: '',
+        affectedFeatures: [],
+        affectedDocSections: [],
+        reqConflicts: [],
+        lastSyncedAt: now,
+      },
+      generatedWebsite: null,
+      demoVideo: null,
       features: generateFeatureRecommendations(payload.category),
       documentation: null,
       demoConfig: {
@@ -319,6 +334,81 @@ export function AppProvider({ children }) {
     [pushToast]
   );
 
+  const syncAndRefreshProject = useCallback(
+    (id, reason = 'Manual sync from Screen 3') => {
+      setProjects((prev) =>
+        prev.map((proj) => {
+          if (proj.id !== id) return proj;
+          const nowIso = new Date().toISOString();
+          const prevDocVersions = proj.documentationVersions || [];
+          const nextDocVersions = proj.documentation
+            ? [
+                {
+                  version: prevDocVersions.length + 1,
+                  createdAt: proj.documentation.lastGeneratedAt || nowIso,
+                  reason: `Archived before: ${reason}`,
+                  snapshot: proj.documentation,
+                },
+                ...prevDocVersions,
+              ].slice(0, 10)
+            : prevDocVersions;
+
+          const prevDemoVersions = proj.demoVersions || [];
+          const nextDemoVersions = [
+            {
+              version: proj.demoConfig?.revision || 1,
+              createdAt: nowIso,
+              reason: `Archived before: ${reason}`,
+              brandName: proj.demoConfig?.brandName || proj.name,
+              accentColor: proj.demoConfig?.accentColor || '#2563EB',
+              acceptedFeatures: (proj.features || [])
+                .filter((f) => f.status === 'accepted')
+                .map((f) => f.name),
+            },
+            ...prevDemoVersions,
+          ].slice(0, 10);
+
+          const refreshedDoc = proj.documentation
+            ? refreshDocumentationWithFeatures(proj, proj.documentation)
+            : generateDocumentation(proj, { isAutoDraft: false });
+
+          const nextRevision = (proj.demoConfig?.revision || 1) + 1;
+          const acceptedCount = (proj.features || []).filter((f) => f.status === 'accepted').length;
+
+          return {
+            ...proj,
+            documentation: refreshedDoc,
+            documentationVersions: nextDocVersions,
+            demoVersions: nextDemoVersions,
+            demoConfig: { ...(proj.demoConfig || {}), revision: nextRevision },
+            demoReviewStatus: 'Pending Review',
+            demoApprovedAt: null,
+            pendingDemoRefresh: false,
+            syncState: {
+              demoOutdated: false,
+              outdatedReason: '',
+              affectedFeatures: [],
+              affectedDocSections: [],
+              reqConflicts: [],
+              lastSyncedAt: nowIso,
+            },
+            updatedAt: nowIso,
+            history: [
+              ...(proj.history || []),
+              makeHistoryEntry(
+                'Documentation & Demo Synchronized',
+                `Updated doc & demo to v${nextRevision} with ${acceptedCount} accepted feature(s). Previous versions archived; approval reset to Pending Review.`,
+                'sync_refresh'
+              ),
+            ],
+          };
+        })
+      );
+      pushToast('Documentation & demo updated! Previous versions preserved in history.', 'success');
+    },
+    [pushToast]
+  );
+
   const resetDemoWorkspace = useCallback(() => {
     resetAllStorage();
     setProjects(SAMPLE_PROJECTS);
@@ -346,6 +436,7 @@ export function AppProvider({ children }) {
     updateProject,
     deleteProject,
     regenerateProjectDocs,
+    syncAndRefreshProject,
     auth,
     login,
     logout,

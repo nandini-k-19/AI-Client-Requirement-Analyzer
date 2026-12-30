@@ -25,7 +25,7 @@ export function exportDocumentationToPdf(project, docData) {
 
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(19);
-  const titleLines = pdf.splitTextToSize(docData?.projectTitle || project.name, maxWidth);
+  const titleLines = pdf.splitTextToSize(docData?.projectTitle || `${project.name} — Documentation`, maxWidth);
   pdf.text(titleLines[0] || project.name, margin, 62);
 
   pdf.setTextColor(203, 213, 225);

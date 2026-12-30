@@ -109,9 +109,9 @@ export default function DemoPreviewPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to={`/projects/${project.id}/documentation`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline dark:text-cyan-400"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline dark:text-blue-400"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Split Screen
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to Demo Preview
             </Link>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">

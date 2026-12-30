@@ -36,6 +36,29 @@ export const DEMO_REVIEW_STATUSES = [
   'Changes Required',
 ];
 
+export const CLARIFICATION_QUESTION_STATUSES = [
+  'Answered',
+  'Unanswered',
+  'Awaiting Client Response',
+  'Not Applicable',
+];
+
+export const QUESTION_STATUS_STYLES = {
+  Answered: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800',
+  Unanswered: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800',
+  'Awaiting Client Response': 'bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:ring-blue-800',
+  'Not Applicable': 'bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700',
+};
+
+export function normalizeQuestionStatus(status = '') {
+  if (status === 'Answered' || status === 'Confirmed') return 'Answered';
+  if (status === 'Awaiting Client Response' || status === 'Sent to Client') {
+    return 'Awaiting Client Response';
+  }
+  if (status === 'Not Applicable') return 'Not Applicable';
+  return 'Unanswered';
+}
+
 export const FEATURE_CATEGORIES = [
   'Core Experience',
   'Ordering & Commerce',

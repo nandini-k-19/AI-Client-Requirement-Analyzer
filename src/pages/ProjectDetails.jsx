@@ -101,19 +101,19 @@ export default function ProjectDetails() {
   const tabs = [
     {
       id: 'requirements',
-      label: 'Requirements Analysis',
+      label: 'Requirements',
       icon: SearchCheck,
       to: `/projects/${project.id}/requirements`,
     },
     {
       id: 'features',
-      label: 'Feature Recommendations',
+      label: 'Recommendations & Docs',
       icon: Sparkles,
       to: `/projects/${project.id}/features`,
     },
     {
       id: 'docs',
-      label: 'Documentation & Demo',
+      label: 'Demo & Website',
       icon: FileText,
       to: `/projects/${project.id}/documentation`,
     },
@@ -376,17 +376,19 @@ export default function ProjectDetails() {
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <Link
-                  to={`/projects/${project.id}/demo`}
-                  className="btn-secondary text-xs"
-                >
-                  Demo Studio
-                </Link>
+                {project.generatedWebsite && (
+                  <Link
+                    to={`/projects/${project.id}/website`}
+                    className="btn-secondary text-xs"
+                  >
+                    Generated Website
+                  </Link>
+                )}
                 <Link
                   to={`/projects/${project.id}/documentation`}
                   className="btn-primary text-xs"
                 >
-                  Open Docs &amp; Demo
+                  Open Demo &amp; Website
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
