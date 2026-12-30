@@ -1,0 +1,334 @@
+"""Real Google Gemini API client with retry, timeout, and strict Pydantic validation.
+
+NEVER returns hardcoded or fake AI responses. If GEMINI_API_KEY is missing,
+unreachable, times out, or returns invalid JSON, raises clear HTTP 502/503/504 errors.
+"""
+
+from abc import ABC, abstractmethod
+import json
+import logging
+import re
+from typing import Any, Literal, TypeVar
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.utils.config import Settings, get_settings
+from app.utils.exceptions import (
+    BadGatewayError,
+    GatewayTimeoutError,
+    ServiceUnavailableError,
+)
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
+
+
+# --- Strictly validated AI output contracts ---
+class AIRequirementItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    description: str = Field(..., min_length=3, max_length=2000)
+    requirement_type: str = Field(default="Functional", max_length=60)
+    status: Literal["confirmed", "missing", "unclear", "conflicting"]
+
+
+class AIQuestionItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    question_key: str = Field(..., min_length=2, max_length=120)
+    question_text: str = Field(..., min_length=5, max_length=1500)
+    category: Literal["missing", "unclear", "conflicting"] = "missing"
+    is_required: bool = True
+
+
+class AIFeatureItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str = Field(..., min_length=2, max_length=200)
+    description: str = Field(..., min_length=5, max_length=2000)
+    reason: str = Field(default="", max_length=1000)
+    priority: Literal["high", "medium", "low"] = "medium"
+
+
+class AIAnalysisResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    intent: str = Field(..., min_length=3, max_length=500)
+    summary: str = Field(..., min_length=5, max_length=3000)
+    requirements: list[AIRequirementItem] = Field(default_factory=list)
+    clarification_questions: list[AIQuestionItem] = Field(default_factory=list)
+    recommended_features: list[AIFeatureItem] = Field(default_factory=list)
+
+
+class AIBriefResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    title: str = Field(..., min_length=2, max_length=200)
+    overview: str = Field(..., min_length=10, max_length=5000)
+    problem_statement: str = Field(..., min_length=10, max_length=5000)
+    objectives: list[str] = Field(default_factory=list)
+    functional_requirements: list[str] = Field(default_factory=list)
+    non_functional_requirements: list[str] = Field(default_factory=list)
+    user_roles: list[str] = Field(default_factory=list)
+    website_pages: list[str] = Field(default_factory=list)
+    ui_ux_requirements: list[str] = Field(default_factory=list)
+    technical_requirements: list[str] = Field(default_factory=list)
+    scope: dict[str, Any] = Field(default_factory=dict)
+
+
+class AIClientProtocol(ABC):
+    @abstractmethod
+    def analyze_project(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        existing_requirements: list[dict[str, str]],
+        answered_questions: list[dict[str, str]],
+    ) -> AIAnalysisResult:
+        """Analyze requirements, detect gaps, generate dynamic questions & features."""
+
+    @abstractmethod
+    def generate_brief(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        confirmed_requirements: list[str],
+        unresolved_requirements: list[str],
+        qa_pairs: list[dict[str, str]],
+        accepted_features: list[dict[str, str]],
+        rejected_features: list[str],
+    ) -> AIBriefResult:
+        """Generate a structured 11-section brief from confirmed requirements."""
+
+
+def _extract_json_object(raw_text: str) -> dict[str, Any]:
+    """Strip optional markdown code fences and parse a JSON object."""
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1)
+    elif "{" in cleaned and "}" in cleaned:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        cleaned = cleaned[start : end + 1]
+    parsed = json.loads(cleaned)
+    if not isinstance(parsed, dict):
+        raise ValueError("Expected a JSON object from AI model.")
+    return parsed
+
+
+class GeminiAIClient(AIClientProtocol):
+    """Calls Google Gemini REST API with JSON output mode, retries, and validation."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._api_key = settings.gemini_api_key.strip()
+        self._model = settings.gemini_model.strip() or "gemini-flash-lite-latest"
+        self._timeout = settings.ai_timeout_seconds
+        self._max_retries = settings.ai_max_retries
+        self._transport = transport
+
+    def _endpoint(self) -> str:
+        return (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self._model}:generateContent"
+        )
+
+    def _call_gemini_json(self, prompt: str, schema_cls: type[T]) -> T:
+        if not self._api_key:
+            raise ServiceUnavailableError(
+                message=(
+                    "Gemini AI API key is not configured. Set GEMINI_API_KEY in "
+                    "backend/.env (get a key from Google AI Studio) and restart the server."
+                ),
+                code="AI_NOT_CONFIGURED",
+            )
+
+        body = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+            },
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
+        }
+
+        last_error: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                with httpx.Client(
+                    timeout=httpx.Timeout(self._timeout),
+                    transport=self._transport,
+                ) as client:
+                    response = client.post(self._endpoint(), json=body, headers=headers)
+            except httpx.TimeoutException as exc:
+                last_error = exc
+                logger.warning("Gemini request timed out (attempt %d)", attempt + 1)
+                if attempt == self._max_retries:
+                    raise GatewayTimeoutError(
+                        message="Gemini AI service timed out. Please try again.",
+                        code="AI_TIMEOUT",
+                    ) from exc
+                continue
+            except httpx.RequestError as exc:
+                last_error = exc
+                logger.warning("Gemini network error (attempt %d): %s", attempt + 1, exc.__class__.__name__)
+                if attempt == self._max_retries:
+                    raise ServiceUnavailableError(
+                        message="Unable to reach Gemini AI service right now.",
+                        code="AI_UNAVAILABLE",
+                    ) from exc
+                continue
+
+            if response.status_code >= 500:
+                logger.warning("Gemini 5xx error %s (attempt %d)", response.status_code, attempt + 1)
+                if attempt == self._max_retries:
+                    raise ServiceUnavailableError(
+                        message="Gemini AI service is temporarily unavailable.",
+                        code="AI_UNAVAILABLE",
+                        details={"upstream_status": response.status_code},
+                    )
+                continue
+
+            if response.status_code < 200 or response.status_code >= 300:
+                raise BadGatewayError(
+                    message="Gemini AI service rejected the request. Check GEMINI_API_KEY and GEMINI_MODEL.",
+                    code="AI_BAD_STATUS",
+                    details={"upstream_status": response.status_code},
+                )
+
+            try:
+                envelope = response.json()
+                text_out = envelope["candidates"][0]["content"]["parts"][0]["text"]
+                parsed = _extract_json_object(text_out)
+                return schema_cls.model_validate(parsed)
+            except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
+                last_error = exc
+                logger.warning("Gemini invalid JSON/schema (attempt %d)", attempt + 1)
+                if attempt == self._max_retries:
+                    raise BadGatewayError(
+                        message="Gemini AI returned invalid or incomplete JSON that failed validation.",
+                        code="AI_INVALID_RESPONSE",
+                    ) from exc
+                continue
+
+        raise ServiceUnavailableError(
+            message=f"Gemini AI request failed: {last_error.__class__.__name__ if last_error else 'unknown'}.",
+            code="AI_UNAVAILABLE",
+        )
+
+    def analyze_project(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        existing_requirements: list[dict[str, str]],
+        answered_questions: list[dict[str, str]],
+    ) -> AIAnalysisResult:
+        answered_block = json.dumps(answered_questions, ensure_ascii=False)
+        existing_block = json.dumps(existing_requirements, ensure_ascii=False)
+        prompt = f"""
+You are a senior software requirements analyst for DevBrief.
+Analyze the client's website idea and return ONLY valid JSON matching this schema:
+{{
+  "intent": "one-sentence summary of the client's core intent",
+  "summary": "concise analysis overview",
+  "requirements": [
+    {{
+      "description": "specific requirement statement",
+      "requirement_type": "Functional | Non-Functional | Content | Technical | Business Rule",
+      "status": "confirmed | missing | unclear | conflicting"
+    }}
+  ],
+  "clarification_questions": [
+    {{
+      "question_key": "short_unique_snake_case_key",
+      "question_text": "clear question to resolve a missing, unclear, or conflicting item",
+      "category": "missing | unclear | conflicting",
+      "is_required": true
+    }}
+  ],
+  "recommended_features": [
+    {{
+      "name": "Feature Name",
+      "description": "What this feature does",
+      "reason": "Why it fits this category",
+      "priority": "high | medium | low"
+    }}
+  ]
+}}
+
+Rules:
+- NEVER invent requirements as "confirmed" unless clearly stated in the client description or confirmed answers.
+- NEVER repeat any question whose topic is already covered in Answered Questions.
+- Detect missing essentials (for example for a restaurant: ordering, reservations, payments, login, admin dashboard, order tracking, hours/contact).
+- Flag any contradictions as "conflicting".
+- Suggest 4 to 7 relevant features suited to the category.
+
+Project Title: {title}
+Category: {category}
+Original Description: {original_description}
+Existing Requirements: {existing_block}
+Answered Questions: {answered_block}
+""".strip()
+        return self._call_gemini_json(prompt, AIAnalysisResult)
+
+    def generate_brief(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        confirmed_requirements: list[str],
+        unresolved_requirements: list[str],
+        qa_pairs: list[dict[str, str]],
+        accepted_features: list[dict[str, str]],
+        rejected_features: list[str],
+    ) -> AIBriefResult:
+        prompt = f"""
+You are a senior software architect creating a developer-ready Project Brief for DevBrief.
+Return ONLY valid JSON matching this exact schema:
+{{
+  "title": "{title}",
+  "overview": "concise project overview",
+  "problem_statement": "clear problem statement",
+  "objectives": ["..."],
+  "functional_requirements": ["..."],
+  "non_functional_requirements": ["..."],
+  "user_roles": ["..."],
+  "website_pages": ["..."],
+  "ui_ux_requirements": ["..."],
+  "technical_requirements": ["..."],
+  "scope": {{
+    "included": ["..."],
+    "excluded": ["..."],
+    "open_questions": ["..."]
+  }}
+}}
+
+Rules:
+- Build functional_requirements ONLY from confirmed requirements, confirmed answers, and accepted features.
+- Place rejected features strictly inside scope.excluded.
+- Never claim unresolved items are confirmed; list them under scope.open_questions if any remain.
+
+Category: {category}
+Original Description: {original_description}
+Confirmed Requirements: {json.dumps(confirmed_requirements, ensure_ascii=False)}
+Unresolved Requirements: {json.dumps(unresolved_requirements, ensure_ascii=False)}
+Q&A History: {json.dumps(qa_pairs, ensure_ascii=False)}
+Accepted Features: {json.dumps(accepted_features, ensure_ascii=False)}
+Rejected Features: {json.dumps(rejected_features, ensure_ascii=False)}
+""".strip()
+        return self._call_gemini_json(prompt, AIBriefResult)
+
+
+def get_ai_client() -> AIClientProtocol:
+    """FastAPI dependency returning the configured Gemini AI client."""
+    return GeminiAIClient(settings=get_settings())
