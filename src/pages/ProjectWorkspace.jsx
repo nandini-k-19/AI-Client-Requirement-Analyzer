@@ -18,10 +18,14 @@ import {
   FileCheck2,
   Pencil,
   Trash2,
+  MessageSquare,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import InteractiveDemoPreview from '../components/InteractiveDemoPreview';
+import ProjectAIChat from '../components/ProjectAIChat';
 
 const CATEGORIES = [
   'Restaurant Website',
@@ -55,6 +59,8 @@ export default function ProjectWorkspace() {
   const [features, setFeatures] = useState([]);
   const [brief, setBrief] = useState(null);
   const [demo, setDemo] = useState(null);
+  const [syncStatus, setSyncStatus] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -65,6 +71,8 @@ export default function ProjectWorkspace() {
   const [newReqText, setNewReqText] = useState('');
   const [answerDrafts, setAnswerDrafts] = useState({});
   const [customFeat, setCustomFeat] = useState({ name: '', description: '', priority: 'medium' });
+  const [recommendFocus, setRecommendFocus] = useState('');
+  const [editingFeat, setEditingFeat] = useState(null);
   const [briefDraft, setBriefDraft] = useState(null);
   const [changeFeedback, setChangeFeedback] = useState('');
   const [approvalComment, setApprovalComment] = useState('');
@@ -92,16 +100,18 @@ export default function ProjectWorkspace() {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const [projData, analysisData, qData, fData] = await Promise.all([
+      const [projData, analysisData, qData, fData, syncData] = await Promise.all([
         api.getProject(id),
         api.getAnalysis(id),
         api.getQuestions(id),
         api.getFeatures(id),
+        api.getSyncStatus(id).catch(() => null),
       ]);
       setProject(projData);
       setAnalysis(analysisData);
       setQuestions(qData);
       setFeatures(fData);
+      setSyncStatus(syncData);
 
       // Avoid unnecessary 404 console errors before a brief has been generated.
       if (projData.current_brief_version > 0) {
@@ -240,6 +250,124 @@ export default function ProjectWorkspace() {
     });
   };
 
+  const handleSaveFeatureEdit = (e) => {
+    e.preventDefault();
+    if (!editingFeat || !editingFeat.name.trim() || !editingFeat.description.trim()) return;
+    runAction('editFeat', async () => {
+      await api.updateFeature(id, editingFeat.id, {
+        name: editingFeat.name.trim(),
+        description: editingFeat.description.trim(),
+        priority: editingFeat.priority,
+      });
+      setEditingFeat(null);
+      await loadAll({ silent: true });
+      flash('Feature updated.');
+    });
+  };
+
+  const handleDeleteFeature = (featureId) => {
+    if (!window.confirm('Delete this feature?')) return;
+    runAction(`delFeat_${featureId}`, async () => {
+      await api.deleteFeature(id, featureId);
+      await loadAll({ silent: true });
+      flash('Feature removed.');
+    });
+  };
+
+  const handleRecommendMore = (e) => {
+    if (e) e.preventDefault();
+    runAction('recFeat', async () => {
+      await api.recommendMoreFeatures(id, recommendFocus.trim());
+      setRecommendFocus('');
+      await loadAll({ silent: true });
+      flash('Additional AI feature recommendations added (existing decisions preserved).');
+    });
+  };
+
+  const handleSyncUpdate = () =>
+    runAction('syncUpdate', async () => {
+      const b = await api.syncUpdate(id);
+      setBrief(b);
+      setBriefDraft(b);
+      const d = await api.getDemo(id).catch(() => null);
+      setDemo(d);
+      await loadAll({ silent: true });
+      flash(`Documentation & demo updated as v${b.version_number}. Previous approval reset for review.`);
+    });
+
+  const handleApplyProposedAction = async (action) => {
+    const p = action.payload || {};
+    switch (action.action_type) {
+      case 'add_requirement':
+        await api.addRequirement(id, {
+          description: p.description,
+          requirement_type: p.requirement_type || 'Functional',
+          status: p.status || 'unclear',
+        });
+        flash('Requirement added from AI proposal.');
+        break;
+      case 'update_requirement':
+        await api.updateRequirement(id, action.target_id, {
+          ...(p.description ? { description: p.description } : {}),
+          ...(p.requirement_type ? { requirement_type: p.requirement_type } : {}),
+          ...(p.status ? { status: p.status } : {}),
+        });
+        flash('Requirement updated from AI proposal.');
+        break;
+      case 'delete_requirement':
+        await api.deleteRequirement(id, action.target_id);
+        flash('Requirement deleted.');
+        break;
+      case 'add_feature':
+        await api.addFeature(id, {
+          name: p.name,
+          description: p.description,
+          priority: p.priority || 'medium',
+        });
+        flash('Feature added from AI proposal.');
+        break;
+      case 'update_feature':
+        await api.updateFeature(id, action.target_id, {
+          ...(p.name ? { name: p.name } : {}),
+          ...(p.description ? { description: p.description } : {}),
+          ...(p.priority ? { priority: p.priority } : {}),
+          ...(p.selection ? { selection: p.selection } : {}),
+        });
+        flash('Feature updated from AI proposal.');
+        break;
+      case 'delete_feature':
+        await api.deleteFeature(id, action.target_id);
+        flash('Feature removed.');
+        break;
+      case 'answer_question':
+        await api.submitAnswers(id, [
+          { question_id: Number(action.target_id), answer_text: p.answer_text },
+        ]);
+        flash('Clarification answer saved.');
+        break;
+      case 'reanalyze':
+        await api.analyze(id);
+        flash('AI reanalysis completed.');
+        break;
+      case 'recommend_features':
+        await api.recommendMoreFeatures(id, p.focus || '');
+        flash('Additional AI feature recommendations added.');
+        break;
+      case 'update_docs_demo': {
+        const b = await api.syncUpdate(id);
+        setBrief(b);
+        setBriefDraft(b);
+        const d = await api.getDemo(id).catch(() => null);
+        setDemo(d);
+        flash(`Documentation & demo updated as v${b.version_number}.`);
+        break;
+      }
+      default:
+        throw new Error(`Unsupported action type: ${action.action_type}`);
+    }
+    await loadAll({ silent: true });
+  };
+
   // --- Screen 3 Handlers ---
   const handleGenerateBrief = () =>
     runAction('genBrief', async () => {
@@ -366,27 +494,53 @@ export default function ProjectWorkspace() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-slate-100 p-1">
-            {[
-              { id: 'screen1', label: '1. Requirements', icon: ClipboardList },
-              { id: 'screen2', label: '2. Features', icon: Layers },
-              { id: 'screen3', label: '3. Brief & Demo', icon: FileCheck2 },
-            ].map((t) => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    tab === t.id
-                      ? 'bg-white text-blue-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" /> {t.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 rounded-xl bg-slate-100 p-1">
+              {[
+                { id: 'screen1', label: '1. Requirements', icon: ClipboardList, alert: false },
+                {
+                  id: 'screen2',
+                  label: '2. Features',
+                  icon: Layers,
+                  alert: Boolean(syncStatus?.features_affected),
+                },
+                {
+                  id: 'screen3',
+                  label: '3. Brief & Demo',
+                  icon: FileCheck2,
+                  alert: Boolean(syncStatus?.brief_outdated || syncStatus?.demo_outdated),
+                },
+              ].map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      tab === t.id
+                        ? 'bg-white text-blue-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {t.label}
+                    {t.alert && (
+                      <span
+                        title="Updates need review on this screen"
+                        className="h-2 w-2 rounded-full bg-amber-500"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setChatOpen((o) => !o)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-95"
+            >
+              <MessageSquare className="h-3.5 w-3.5" /> AI Chat
+            </button>
           </div>
         </div>
       </header>
@@ -653,12 +807,43 @@ export default function ProjectWorkspace() {
           {/* ===================== SCREEN 2 ===================== */}
           {tab === 'screen2' && (
             <div className="space-y-6">
+              {syncStatus?.features_affected && (
+                <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div>
+                      <p className="font-bold">Requirements changed — review affected features</p>
+                      <p className="mt-0.5 text-xs text-amber-800">
+                        Screen 1 was updated after your last feature review. Your existing YES/NO
+                        decisions are preserved; request new AI suggestions or edit features below.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('screen1')}
+                      className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      View Screen 1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChatOpen(true)}
+                      className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+                    >
+                      Ask AI About Impact
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">Feature Recommendations</h2>
                     <p className="text-sm text-slate-600">
-                      Say YES or NO to AI-suggested features, or add custom features below.
+                      Say YES or NO to AI-suggested features, edit or remove features, or request more suggestions.
                     </p>
                   </div>
                   <div className="text-xs font-semibold text-slate-600">
@@ -668,6 +853,29 @@ export default function ProjectWorkspace() {
                   </div>
                 </div>
 
+                {isClient && (
+                  <form onSubmit={handleRecommendMore} className="mt-4 flex flex-wrap gap-2">
+                    <input
+                      value={recommendFocus}
+                      onChange={(e) => setRecommendFocus(e.target.value)}
+                      placeholder="Optional focus for more AI suggestions (e.g. loyalty, analytics, accessibility)…"
+                      className="min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy === 'recFeat'}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                    >
+                      {busy === 'recFeat' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      Request More AI Suggestions
+                    </button>
+                  </form>
+                )}
+
                 {features.length === 0 ? (
                   <p className="mt-6 rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">
                     Run AI Analysis on Screen 1 to generate tailored feature recommendations, or add a custom feature below.
@@ -676,40 +884,122 @@ export default function ProjectWorkspace() {
                   <div className="mt-5 grid gap-4 md:grid-cols-2">
                     {features.map((f) => (
                       <div key={f.id} className="flex flex-col justify-between rounded-xl border border-slate-200 p-4">
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm font-bold text-slate-900">{f.name}</h3>
-                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
-                              {f.source} · {f.priority}
-                            </span>
-                          </div>
-                          <p className="mt-1.5 text-xs text-slate-600">{f.description}</p>
-                          {f.reason && <p className="mt-1.5 text-[11px] italic text-slate-500">{f.reason}</p>}
-                        </div>
-                        <div className="mt-4 flex gap-2">
-                          <button
-                            disabled={!isClient}
-                            onClick={() => handleSelectFeature(f.id, 'yes')}
-                            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                              f.selection === 'yes'
-                                ? 'bg-emerald-600 text-white'
-                                : 'border border-slate-200 text-slate-700 hover:bg-emerald-50'
-                            }`}
-                          >
-                            YES
-                          </button>
-                          <button
-                            disabled={!isClient}
-                            onClick={() => handleSelectFeature(f.id, 'no')}
-                            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                              f.selection === 'no'
-                                ? 'bg-red-600 text-white'
-                                : 'border border-slate-200 text-slate-700 hover:bg-red-50'
-                            }`}
-                          >
-                            NO
-                          </button>
-                        </div>
+                        {editingFeat?.id === f.id ? (
+                          <form onSubmit={handleSaveFeatureEdit} className="space-y-2.5">
+                            <input
+                              required
+                              value={editingFeat.name}
+                              onChange={(e) =>
+                                setEditingFeat((prev) => ({ ...prev, name: e.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
+                            />
+                            <textarea
+                              required
+                              rows={2}
+                              value={editingFeat.description}
+                              onChange={(e) =>
+                                setEditingFeat((prev) => ({ ...prev, description: e.target.value }))
+                              }
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                            />
+                            <div className="flex items-center justify-between gap-2">
+                              <select
+                                value={editingFeat.priority}
+                                onChange={(e) =>
+                                  setEditingFeat((prev) => ({ ...prev, priority: e.target.value }))
+                                }
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                              >
+                                <option value="high">high</option>
+                                <option value="medium">medium</option>
+                                <option value="low">low</option>
+                              </select>
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingFeat(null)}
+                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={busy === 'editFeat'}
+                                  className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white"
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <h3 className="text-sm font-bold text-slate-900">{f.name}</h3>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                                    {f.source} · {f.priority}
+                                  </span>
+                                  {isClient && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        title="Edit feature"
+                                        onClick={() =>
+                                          setEditingFeat({
+                                            id: f.id,
+                                            name: f.name,
+                                            description: f.description,
+                                            priority: f.priority,
+                                          })
+                                        }
+                                        className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="Delete feature"
+                                        onClick={() => handleDeleteFeature(f.id)}
+                                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="mt-1.5 text-xs text-slate-600">{f.description}</p>
+                              {f.reason && <p className="mt-1.5 text-[11px] italic text-slate-500">{f.reason}</p>}
+                            </div>
+                            <div className="mt-4 flex gap-2">
+                              <button
+                                disabled={!isClient}
+                                onClick={() => handleSelectFeature(f.id, 'yes')}
+                                className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                                  f.selection === 'yes'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'border border-slate-200 text-slate-700 hover:bg-emerald-50'
+                                }`}
+                              >
+                                YES
+                              </button>
+                              <button
+                                disabled={!isClient}
+                                onClick={() => handleSelectFeature(f.id, 'no')}
+                                className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                                  f.selection === 'no'
+                                    ? 'bg-red-600 text-white'
+                                    : 'border border-slate-200 text-slate-700 hover:bg-red-50'
+                                }`}
+                              >
+                                NO
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -772,6 +1062,64 @@ export default function ProjectWorkspace() {
           {/* ===================== SCREEN 3 ===================== */}
           {tab === 'screen3' && (
             <div className="space-y-6">
+              {syncStatus?.approval_was_reset && (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <div>
+                    <p className="font-bold">Previous demo approval was reset</p>
+                    <p className="mt-0.5 text-xs text-red-800">
+                      Requirements, features, or documentation changed after the last approval. Review
+                      and re-approve the updated brief &amp; demo before handing off to developers.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {(syncStatus?.brief_outdated || syncStatus?.demo_outdated) && (
+                <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                  <div className="space-y-1.5">
+                    <p className="flex items-center gap-2 font-bold">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
+                      Documentation &amp; Demo need review
+                    </p>
+                    {syncStatus.outdated_sections?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {syncStatus.outdated_sections.map((sec) => (
+                          <span
+                            key={sec}
+                            className="rounded-full bg-amber-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                          >
+                            Outdated: {sec}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {syncStatus.recent_changes?.length > 0 && (
+                      <ul className="list-disc pl-4 text-xs text-amber-800">
+                        {syncStatus.recent_changes.slice(0, 3).map((ch) => (
+                          <li key={ch}>{ch}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {isClient && (
+                    <button
+                      type="button"
+                      onClick={handleSyncUpdate}
+                      disabled={busy === 'syncUpdate'}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+                    >
+                      {busy === 'syncUpdate' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      Update Documentation &amp; Demo
+                    </button>
+                  )}
+                </div>
+              )}
+
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -830,7 +1178,14 @@ export default function ProjectWorkspace() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Overview</label>
+                      <label className="mb-1 flex items-center gap-2 text-xs font-bold uppercase text-slate-500">
+                        Overview
+                        {syncStatus?.outdated_sections?.includes('Overview') && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                            Review
+                          </span>
+                        )}
+                      </label>
                       <textarea
                         disabled={!isClient}
                         rows={3}
@@ -854,8 +1209,13 @@ export default function ProjectWorkspace() {
                     <div className="grid gap-4 sm:grid-cols-2">
                       {LIST_FIELDS.map(([key, label]) => (
                         <div key={key}>
-                          <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
+                          <label className="mb-1 flex items-center gap-2 text-xs font-bold uppercase text-slate-500">
                             {label} (one per line)
+                            {syncStatus?.outdated_sections?.includes(label) && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                Review
+                              </span>
+                            )}
                           </label>
                           <textarea
                             disabled={!isClient}
@@ -1016,6 +1376,14 @@ export default function ProjectWorkspace() {
           </form>
         </div>
       )}
+      <ProjectAIChat
+        projectId={id}
+        screen={tab}
+        isOpen={chatOpen}
+        isClient={isClient}
+        onClose={() => setChatOpen(false)}
+        onApplyAction={handleApplyProposedAction}
+      />
     </div>
   );
 }
