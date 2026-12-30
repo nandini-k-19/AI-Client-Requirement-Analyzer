@@ -204,5 +204,20 @@ npm run build
 
 ---
 
+## Deployment (Vercel + Render + Railway MySQL)
+Ready-to-use deployment manifests are included:
+- **Frontend (Vercel):** [`frontend/vercel.json`](frontend/vercel.json) (Vite build + SPA refresh rewrites + security headers)
+- **Backend (Render):** [`render.yaml`](render.yaml) & [`backend/runtime.txt`](backend/runtime.txt) (Python `3.12.8`, Uvicorn, `/health` check)
+- **Database (Railway MySQL):** Automatic `mysql://` → `mysql+pymysql://` + `charset=utf8mb4` URL normalization in `backend/app/utils/config.py`
+- **Step-by-Step Guide:** [`documentation/deployment_guide.md`](documentation/deployment_guide.md)
+
+| Service | Platform | Status |
+| :--- | :--- | :--- |
+| Frontend | Vercel | Ready to deploy *(awaiting account connection)* |
+| Backend API | Render | Ready to deploy *(awaiting account connection)* |
+| MySQL Database | Railway | Ready to deploy *(awaiting account connection)* |
+
+---
+
 ## License & Credits
-Built by the **DevBrief Team** for hackathon evaluation and portfolio presentation.
+Released under the [MIT License](LICENSE). Built by the **DevBrief Team** for hackathon evaluation and portfolio presentation.

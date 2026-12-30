@@ -6,7 +6,7 @@ from pydantic import BaseModel
 import pytest
 
 from app.main import create_app
-from app.utils.config import Settings, get_settings
+from app.utils.config import Settings, get_settings, normalize_database_url
 from app.utils.exceptions import (
     BadGatewayError,
     GatewayTimeoutError,
@@ -78,8 +78,27 @@ def test_cors_blocks_unconfigured_origin(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_settings_parses_cors_origins_list() -> None:
-    cfg = Settings(cors_origins=" https://a.com , https://b.com , ")
-    assert cfg.cors_origins_list == ["https://a.com", "https://b.com"]
+    cfg = Settings(
+        cors_origins=" https://a.com/ , https://b.com , ",
+        frontend_url="https://devbrief.vercel.app/",
+    )
+    assert cfg.cors_origins_list == [
+        "https://a.com",
+        "https://b.com",
+        "https://devbrief.vercel.app",
+    ]
+
+
+def test_normalize_database_url_for_railway_mysql() -> None:
+    assert (
+        normalize_database_url("mysql://root:pass@proxy.rlwy.net:12345/railway")
+        == "mysql+pymysql://root:pass@proxy.rlwy.net:12345/railway?charset=utf8mb4"
+    )
+    assert (
+        normalize_database_url("mysql+pymysql://root:pass@host/db?charset=utf8mb4")
+        == "mysql+pymysql://root:pass@host/db?charset=utf8mb4"
+    )
+    assert normalize_database_url("sqlite:///:memory:") == "sqlite:///:memory:"
 
 
 def test_app_error_and_validation_and_unexpected_handlers() -> None:

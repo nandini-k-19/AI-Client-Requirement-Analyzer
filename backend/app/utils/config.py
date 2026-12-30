@@ -4,11 +4,22 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE_PATH = BACKEND_DIR / ".env"
+
+
+def normalize_database_url(url: str) -> str:
+    """Normalize managed MySQL URLs (e.g. Railway's mysql://) for SQLAlchemy + PyMySQL."""
+    cleaned = url.strip()
+    if cleaned.startswith("mysql://"):
+        cleaned = "mysql+pymysql://" + cleaned[len("mysql://") :]
+    if cleaned.startswith("mysql+pymysql://") and "charset=" not in cleaned.lower():
+        separator = "&" if "?" in cleaned else "?"
+        cleaned = f"{cleaned}{separator}charset=utf8mb4"
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -28,6 +39,8 @@ class Settings(BaseSettings):
     cors_origins: str = Field(
         default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
     )
+    # Optional single deployed frontend URL (automatically appended to CORS origins).
+    frontend_url: str = Field(default="")
 
     # Shared single database (MySQL 8.0 in dev/prod, SQLite in automated tests).
     database_url: str = Field(
@@ -47,9 +60,23 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
 
+    @model_validator(mode="after")
+    def _normalize_db_url(self) -> "Settings":
+        self.database_url = normalize_database_url(self.database_url)
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+        if self.frontend_url.strip():
+            fe = self.frontend_url.strip().rstrip("/")
+            if fe not in origins:
+                origins.append(fe)
+        return origins
 
 
 @lru_cache

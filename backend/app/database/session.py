@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.utils.config import get_settings
+from app.utils.config import get_settings, normalize_database_url
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,8 @@ def _enable_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) 
 
 def build_engine(database_url: str) -> Engine:
     """Create a portable SQLAlchemy engine for SQLite, PostgreSQL, or MySQL."""
-    is_sqlite = database_url.lower().startswith("sqlite")
+    normalized_url = normalize_database_url(database_url)
+    is_sqlite = normalized_url.lower().startswith("sqlite")
     kwargs: dict[str, Any] = {"future": True}
 
     if is_sqlite:
@@ -39,7 +40,7 @@ def build_engine(database_url: str) -> Engine:
         kwargs["pool_pre_ping"] = True
         kwargs["pool_recycle"] = 1800
 
-    eng = create_engine(database_url, **kwargs)
+    eng = create_engine(normalized_url, **kwargs)
     if is_sqlite:
         event.listen(eng, "connect", _enable_sqlite_foreign_keys)
     return eng

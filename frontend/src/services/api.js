@@ -3,7 +3,8 @@
  * Stores only the JWT token in localStorage; never embeds AI or DB keys.
  */
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim();
+const API_BASE = (RAW_API_BASE || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')).replace(/\/$/, '');
 const TOKEN_KEY = 'devbrief_jwt_token';
 
 export function getToken() {
@@ -16,6 +17,9 @@ export function setToken(token) {
 }
 
 async function request(path, options = {}) {
+  if (!API_BASE) {
+    throw new Error('VITE_API_BASE_URL is not configured for production. Set it in your Vercel environment variables.');
+  }
   const token = getToken();
   const headers = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
