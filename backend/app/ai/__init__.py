@@ -3,7 +3,10 @@
 from app.ai.gemini_client import (
     AIAnalysisResult,
     AIBriefResult,
+    AIChatProposedAction,
+    AIChatResult,
     AIClientProtocol,
+    AIFeatureRecommendationsResult,
     GeminiAIClient,
     get_ai_client,
 )
@@ -11,7 +14,10 @@ from app.ai.gemini_client import (
 __all__ = [
     "AIAnalysisResult",
     "AIBriefResult",
+    "AIChatProposedAction",
+    "AIChatResult",
     "AIClientProtocol",
+    "AIFeatureRecommendationsResult",
     "GeminiAIClient",
     "get_ai_client",
 ]

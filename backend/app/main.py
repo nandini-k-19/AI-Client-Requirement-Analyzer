@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import check_db_connection, engine, init_db
-from app.routes import auth, projects_api, screen1, screen2, screen3
+from app.routes import auth, projects_api, screen1, screen2, screen3, sync
 from app.utils.config import get_settings
 from app.utils.exceptions import register_exception_handlers
 
@@ -54,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(screen1.router)
     app.include_router(screen2.router)
     app.include_router(screen3.router)
+    app.include_router(sync.router)
 
     @app.get("/health", tags=["System"], summary="API, DB, and AI configuration status")
     def health() -> dict[str, object]:

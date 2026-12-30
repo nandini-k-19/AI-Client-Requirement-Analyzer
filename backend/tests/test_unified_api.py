@@ -523,3 +523,156 @@ def test_requirement_edit_delete_project_rename_and_password_reset(
             ).status_code
             == 200
         )
+
+
+def test_dynamic_feature_management_chat_and_cross_screen_sync(
+    db_session, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, _ = db_session
+
+    mock_more_features = {
+        "recommended_features": [
+            {
+                "name": "Interactive Menu",  # Duplicate — must be skipped!
+                "description": "Duplicate menu item.",
+                "reason": "Already exists.",
+                "priority": "high",
+            },
+            {
+                "name": "Loyalty Points Program",
+                "description": "Reward repeat diners with points and coupons.",
+                "reason": "Drives repeat visits.",
+                "priority": "medium",
+            },
+        ]
+    }
+    mock_chat = {
+        "reply": "I suggest adding online payment tracking as an unclear requirement pending client confirmation.",
+        "proposed_actions": [
+            {
+                "action_type": "add_requirement",
+                "label": "Add unclear requirement: Online payment tracking",
+                "target_id": None,
+                "payload": {
+                    "description": "Confirm whether online payment tracking is required.",
+                    "requirement_type": "Functional",
+                    "status": "unclear",
+                },
+            }
+        ],
+    }
+
+    def dynamic_ai_handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8")
+        if "Suggest 3 to 5 NEW website features" in body:
+            return httpx.Response(200, json=_gemini_envelope(mock_more_features))
+        if "DevBrief's dynamic AI project assistant" in body:
+            return httpx.Response(200, json=_gemini_envelope(mock_chat))
+        if "creating a developer-ready Project Brief" in body:
+            return httpx.Response(200, json=_gemini_envelope(MOCK_BRIEF))
+        return httpx.Response(200, json=_gemini_envelope(MOCK_ANALYSIS))
+
+    with _make_client(session, test_settings, monkeypatch, ai_handler=dynamic_ai_handler) as client:
+        reg = client.post(
+            "/auth/register",
+            json={
+                "name": "Sync Owner",
+                "email": "syncowner@example.com",
+                "password": "StrongPassword@123",
+                "role": "client",
+            },
+        ).json()
+        h = {"Authorization": f"Bearer {reg['access_token']}"}
+
+        # Create project, analyze, confirm, generate brief v1, and approve demo
+        pid = client.post(
+            "/projects",
+            headers=h,
+            json={
+                "title": "Spice Garden Dynamic",
+                "category": "Restaurant Website",
+                "original_description": "I need a modern website for my restaurant.",
+            },
+        ).json()["id"]
+        client.post(f"/projects/{pid}/analyze", headers=h)
+        client.post(f"/projects/{pid}/confirm", headers=h)
+
+        feats = client.get(f"/projects/{pid}/features", headers=h).json()
+        menu_feat = next(f for f in feats if f["name"] == "Interactive Menu")
+        order_feat = next(f for f in feats if f["name"] == "Online Food Ordering")
+        assert (
+            client.put(
+                f"/projects/{pid}/features/{menu_feat['id']}",
+                headers=h,
+                json={"selection": "yes"},
+            ).status_code
+            == 200
+        )
+
+        # Generate brief v1 & approve
+        b1 = client.post(f"/projects/{pid}/brief/generate", headers=h)
+        assert b1.status_code == 201 and b1.json()["version_number"] == 1
+        assert (
+            client.post(f"/projects/{pid}/demo/approval", headers=h, json={"comment": "Ship v1"}).status_code
+            == 200
+        )
+
+        # Recommend more features: skips duplicate, preserves YES choice on Interactive Menu
+        rec = client.post(
+            f"/projects/{pid}/features/recommend",
+            headers=h,
+            json={"focus": "retention"},
+        )
+        assert rec.status_code == 200
+        names = [f["name"] for f in rec.json()]
+        assert names.count("Interactive Menu") == 1
+        assert "Loyalty Points Program" in names
+        assert next(f for f in rec.json() if f["name"] == "Interactive Menu")["selection"] == "yes"
+
+        # Chat proposes action WITHOUT mutating requirements DB automatically
+        reqs_before = client.get(f"/projects/{pid}/analysis", headers=h).json()["unclear"]
+        chat_res = client.post(
+            f"/projects/{pid}/chat",
+            headers=h,
+            json={"message": "What about payment tracking?", "screen": "screen2", "history": []},
+        )
+        assert chat_res.status_code == 200
+        assert len(chat_res.json()["proposed_actions"]) == 1
+        reqs_after = client.get(f"/projects/{pid}/analysis", headers=h).json()["unclear"]
+        assert len(reqs_after) == len(reqs_before)
+
+        # Editing feature priority & description + deleting unwanted feature resets approval
+        upd = client.put(
+            f"/projects/{pid}/features/{menu_feat['id']}",
+            headers=h,
+            json={"description": "Interactive filterable menu with allergens.", "priority": "high"},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["priority"] == "high"
+        assert client.delete(f"/projects/{pid}/features/{order_feat['id']}", headers=h).status_code == 204
+
+        # Adding a requirement after feature edits triggers BOTH features_affected & brief_outdated
+        client.post(
+            f"/projects/{pid}/requirements",
+            headers=h,
+            json={"description": "Support vegetarian filter tags.", "status": "confirmed"},
+        )
+        sync = client.get(f"/projects/{pid}/sync-status", headers=h).json()
+        assert sync["features_affected"] is True
+        assert sync["brief_outdated"] is True
+        assert sync["demo_outdated"] is True
+        assert sync["approval_was_reset"] is True
+        assert sync["is_approved"] is False
+        assert "Overview" in sync["outdated_sections"]
+        assert "Website Pages" in sync["outdated_sections"]
+
+        # Update Documentation & Demo -> creates v2, clears brief_outdated, preserves original_description
+        b2 = client.post(f"/projects/{pid}/sync-update", headers=h)
+        assert b2.status_code == 200
+        assert b2.json()["version_number"] == 2
+        sync_after = client.get(f"/projects/{pid}/sync-status", headers=h).json()
+        assert sync_after["brief_outdated"] is False
+        assert sync_after["latest_brief_version"] == 2
+        assert sync_after["is_approved"] is False
+        proj_final = client.get(f"/projects/{pid}", headers=h).json()
+        assert proj_final["original_description"] == "I need a modern website for my restaurant."

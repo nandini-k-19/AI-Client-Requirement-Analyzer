@@ -405,6 +405,11 @@ def submit_answers(
                 )
         question.status = "answered"
 
+    if project.is_approved:
+        project.is_approved = False
+        project.demo_status = "pending"
+        project.status = "under_analysis"
+
     log_revision(
         db,
         project_id=project.id,

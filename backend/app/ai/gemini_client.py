@@ -72,6 +72,38 @@ class AIBriefResult(BaseModel):
     scope: dict[str, Any] = Field(default_factory=dict)
 
 
+class AIFeatureRecommendationsResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    recommended_features: list[AIFeatureItem] = Field(default_factory=list)
+
+
+class AIChatProposedAction(BaseModel):
+    """Explicit action suggested by AI chat — NEVER applied without developer click."""
+
+    model_config = ConfigDict(extra="ignore")
+    action_type: Literal[
+        "add_requirement",
+        "update_requirement",
+        "delete_requirement",
+        "add_feature",
+        "update_feature",
+        "delete_feature",
+        "answer_question",
+        "reanalyze",
+        "recommend_features",
+        "update_docs_demo",
+    ]
+    label: str = Field(..., min_length=2, max_length=160)
+    target_id: int | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class AIChatResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    reply: str = Field(..., min_length=1, max_length=6000)
+    proposed_actions: list[AIChatProposedAction] = Field(default_factory=list)
+
+
 class AIClientProtocol(ABC):
     @abstractmethod
     def analyze_project(
@@ -99,6 +131,36 @@ class AIClientProtocol(ABC):
         rejected_features: list[str],
     ) -> AIBriefResult:
         """Generate a structured 11-section brief from confirmed requirements."""
+
+    @abstractmethod
+    def recommend_more_features(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        confirmed_requirements: list[str],
+        existing_features: list[dict[str, str]],
+        focus: str = "",
+    ) -> AIFeatureRecommendationsResult:
+        """Suggest additional features without repeating existing ones."""
+
+    @abstractmethod
+    def chat_assistant(
+        self,
+        *,
+        screen: str,
+        user_message: str,
+        chat_history: list[dict[str, str]],
+        title: str,
+        category: str,
+        original_description: str,
+        requirements: list[dict[str, Any]],
+        questions: list[dict[str, Any]],
+        features: list[dict[str, Any]],
+        brief_summary: dict[str, Any] | None,
+    ) -> AIChatResult:
+        """Conversational AI assistant returning reply + explicit proposed actions."""
 
 
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -327,6 +389,105 @@ Accepted Features: {json.dumps(accepted_features, ensure_ascii=False)}
 Rejected Features: {json.dumps(rejected_features, ensure_ascii=False)}
 """.strip()
         return self._call_gemini_json(prompt, AIBriefResult)
+
+    def recommend_more_features(
+        self,
+        *,
+        title: str,
+        category: str,
+        original_description: str,
+        confirmed_requirements: list[str],
+        existing_features: list[dict[str, str]],
+        focus: str = "",
+    ) -> AIFeatureRecommendationsResult:
+        prompt = f"""
+You are a senior product strategist for DevBrief.
+Suggest 3 to 5 NEW website features that are NOT already in Existing Features.
+Return ONLY valid JSON matching this schema:
+{{
+  "recommended_features": [
+    {{
+      "name": "Feature Name",
+      "description": "Clear description of what the feature does",
+      "reason": "Why it adds value given the confirmed requirements",
+      "priority": "high | medium | low"
+    }}
+  ]
+}}
+
+Rules:
+- Do NOT repeat any feature name already listed in Existing Features.
+- Keep suggestions realistic, concrete, and tailored to the category and focus note.
+
+Project Title: {title}
+Category: {category}
+Original Description: {original_description}
+Confirmed Requirements: {json.dumps(confirmed_requirements, ensure_ascii=False)}
+Existing Features: {json.dumps(existing_features, ensure_ascii=False)}
+Developer Focus Note: {focus or 'General valuable improvements'}
+""".strip()
+        return self._call_gemini_json(prompt, AIFeatureRecommendationsResult)
+
+    def chat_assistant(
+        self,
+        *,
+        screen: str,
+        user_message: str,
+        chat_history: list[dict[str, str]],
+        title: str,
+        category: str,
+        original_description: str,
+        requirements: list[dict[str, Any]],
+        questions: list[dict[str, Any]],
+        features: list[dict[str, Any]],
+        brief_summary: dict[str, Any] | None,
+    ) -> AIChatResult:
+        prompt = f"""
+You are DevBrief's dynamic AI project assistant helping a developer manage requirements, features, documentation, and demo previews across all three screens.
+The developer is currently viewing: {screen}.
+
+Return ONLY valid JSON matching this schema:
+{{
+  "reply": "Helpful, concise response explaining your advice, dependencies, impacts, or proposed updates.",
+  "proposed_actions": [
+    {{
+      "action_type": "add_requirement | update_requirement | delete_requirement | add_feature | update_feature | delete_feature | answer_question | reanalyze | recommend_features | update_docs_demo",
+      "label": "Short button label describing the exact action",
+      "target_id": 123,
+      "payload": {{}}
+    }}
+  ]
+}}
+
+Payload formats per action_type:
+- add_requirement: {{"description": "...", "requirement_type": "Functional", "status": "confirmed | missing | unclear | conflicting"}}
+- update_requirement: target_id=requirement.id, payload={{"description": "...", "status": "confirmed | missing | unclear | conflicting"}}
+- delete_requirement: target_id=requirement.id, payload={{}}
+- add_feature: {{"name": "...", "description": "...", "priority": "high | medium | low"}}
+- update_feature: target_id=feature.id, payload={{"name": "...", "description": "...", "priority": "high | medium | low", "selection": "yes | no | pending"}}
+- delete_feature: target_id=feature.id, payload={{}}
+- answer_question: target_id=question.id, payload={{"answer_text": "..."}}
+- reanalyze: target_id=null, payload={{}}
+- recommend_features: target_id=null, payload={{"focus": "..."}}
+- update_docs_demo: target_id=null, payload={{}}
+
+Strict rules:
+- NEVER assume AI ideas are confirmed client facts. If a requirement comes from later client input, propose status "confirmed"; if it is an AI suggestion or unresolved idea, propose "unclear" or "missing".
+- NEVER modify the original client description.
+- Use ONLY exact numeric IDs present in Requirements, Questions, or Features below for target_id.
+- Propose actions ONLY when the user asks to add/edit/remove/answer/reanalyze/recommend/update. For pure discussion questions (e.g., dependencies or implementation advice), return an empty proposed_actions list.
+
+Project Title: {title}
+Category: {category}
+Original Client Message (Immutable): {original_description}
+Current Requirements: {json.dumps(requirements, ensure_ascii=False)}
+Clarification Questions: {json.dumps(questions, ensure_ascii=False)}
+Features: {json.dumps(features, ensure_ascii=False)}
+Latest Brief Summary: {json.dumps(brief_summary, ensure_ascii=False)}
+Recent Chat History: {json.dumps(chat_history[-10:], ensure_ascii=False)}
+Developer Message: {user_message}
+""".strip()
+        return self._call_gemini_json(prompt, AIChatResult)
 
 
 def get_ai_client() -> AIClientProtocol:

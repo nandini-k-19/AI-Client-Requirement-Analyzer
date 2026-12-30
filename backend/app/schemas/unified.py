@@ -240,6 +240,12 @@ class FeatureUpdate(BaseModel):
     selection: FeatureSelection | None = None
     name: str | None = Field(default=None, min_length=2, max_length=200)
     description: str | None = Field(default=None, min_length=3, max_length=3000)
+    priority: Literal["high", "medium", "low"] | None = None
+
+
+class RecommendMoreFeaturesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    focus: str = Field(default="", max_length=500)
 
 
 class FeatureOut(BaseModel):
@@ -352,3 +358,41 @@ class DemoPreviewOut(BaseModel):
     sections: list[dict[str, Any]]
     accepted_features: list[str]
     approvals: list[ApprovalOut]
+
+
+# --- Cross-Screen Sync & AI Chat ---
+class ChatHistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=6000)
+
+
+class ProjectChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(..., min_length=1, max_length=4000)
+    screen: Literal["screen1", "screen2", "screen3"] = "screen1"
+    history: list[ChatHistoryItem] = Field(default_factory=list)
+
+
+class ProposedActionOut(BaseModel):
+    action_type: str
+    label: str
+    target_id: int | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectChatResponse(BaseModel):
+    reply: str
+    proposed_actions: list[ProposedActionOut] = Field(default_factory=list)
+
+
+class SyncStatusOut(BaseModel):
+    project_id: int
+    features_affected: bool
+    brief_outdated: bool
+    demo_outdated: bool
+    approval_was_reset: bool
+    outdated_sections: list[str] = Field(default_factory=list)
+    recent_changes: list[str] = Field(default_factory=list)
+    latest_brief_version: int
+    is_approved: bool
+    demo_status: str
