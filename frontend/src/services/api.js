@@ -109,6 +109,19 @@ export const api = {
     request(`/projects/${id}/features`, { method: 'POST', body: JSON.stringify(payload) }),
   updateFeature: (id, featureId, payload) =>
     request(`/projects/${id}/features/${featureId}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteFeature: (id, featureId) =>
+    request(`/projects/${id}/features/${featureId}`, { method: 'DELETE' }),
+  recommendMoreFeatures: (id, focus = '') =>
+    request(`/projects/${id}/features/recommend`, {
+      method: 'POST',
+      body: JSON.stringify({ focus }),
+    }),
+
+  // Cross-screen sync & AI chat
+  getSyncStatus: (id) => request(`/projects/${id}/sync-status`),
+  projectChat: (id, payload) =>
+    request(`/projects/${id}/chat`, { method: 'POST', body: JSON.stringify(payload) }),
+  syncUpdate: (id) => request(`/projects/${id}/sync-update`, { method: 'POST' }),
 
   // Screen 3
   generateBrief: (id) => request(`/projects/${id}/brief/generate`, { method: 'POST' }),
