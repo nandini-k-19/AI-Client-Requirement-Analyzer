@@ -3,7 +3,8 @@
 from datetime import datetime, timedelta, timezone
 import logging
 
-from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,12 @@ from app.schemas.unified import (
     UserOut,
 )
 from app.utils.config import Settings, get_settings
-from app.utils.exceptions import BadRequestError, ConflictError, UnauthorizedError
+from app.utils.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ServiceUnavailableError,
+    UnauthorizedError,
+)
 from app.utils.security import (
     create_access_token,
     generate_reset_token,
@@ -52,7 +58,7 @@ def register(
         name=payload.name,
         email=payload.email,
         password_hash=hash_password(payload.password),
-        role=payload.role,
+        role="developer",
     )
     db.add(user)
     db.commit()
@@ -87,6 +93,53 @@ def login(
 @router.get("/profile", response_model=UserOut)
 def profile(current_user: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(current_user)
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=150)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+@router.put("/profile", response_model=UserOut)
+def update_profile(
+    payload: ProfileUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserOut:
+    clean_name = payload.name.strip()
+    if len(clean_name) < 2:
+        raise BadRequestError("Name must be at least 2 characters.", code="INVALID_NAME")
+    current_user.name = clean_name
+    db.commit()
+    db.refresh(current_user)
+    return UserOut.model_validate(current_user)
+
+
+@router.post("/change-password", response_model=MessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> MessageResponse:
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise UnauthorizedError("Current password is incorrect.", code="INVALID_CURRENT_PASSWORD")
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return MessageResponse(message="Password changed successfully.")
+
+
+@router.delete("/account", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    db.delete(current_user)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
@@ -136,3 +189,54 @@ def reset_password(
     user.reset_token_expires_at = None
     db.commit()
     return MessageResponse(message="Password updated successfully. You can now log in.")
+
+
+@router.get("/demo-info")
+def judge_demo_info(settings: Settings = Depends(get_settings)) -> dict[str, object]:
+    """Expose non-secret judge demo availability and identifier (NEVER returns password)."""
+    email = settings.demo_judge_email.strip().lower()
+    pw = settings.demo_judge_password.strip()
+    enabled = bool(email and pw)
+    return {
+        "enabled": enabled,
+        "email": email if enabled else None,
+        "note": (
+            "Demo account identifier only (not a real email inbox). Projects created here are isolated from other developers."
+            if enabled
+            else "Judge Demo Access is disabled until DEMO_JUDGE_EMAIL and DEMO_JUDGE_PASSWORD are set in environment variables."
+        ),
+    }
+
+
+@router.post("/demo-login", response_model=AuthResponse)
+def judge_demo_login(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthResponse:
+    """Sign into the isolated env-configured judge demo developer account."""
+    email = settings.demo_judge_email.strip().lower()
+    pw = settings.demo_judge_password.strip()
+    if not email or not pw:
+        raise ServiceUnavailableError(
+            message="Judge demo account is not configured. Set DEMO_JUDGE_EMAIL and DEMO_JUDGE_PASSWORD in backend environment variables.",
+            code="DEMO_NOT_CONFIGURED",
+        )
+
+    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    if user is None:
+        user = User(
+            name="Judge Demo Reviewer",
+            email=email,
+            password_hash=hash_password(pw),
+            role="developer",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    token, expires_in = create_access_token(
+        user_id=user.id, email=user.email, role="developer", settings=settings
+    )
+    return AuthResponse(
+        access_token=token, expires_in=expires_in, user=UserOut.model_validate(user)
+    )

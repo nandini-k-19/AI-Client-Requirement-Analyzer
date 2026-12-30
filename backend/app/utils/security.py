@@ -93,28 +93,22 @@ def get_current_user(
 
 
 def get_project_with_read_access(db: Session, project_id: int, user: User) -> Project:
-    """Enforce ownership for clients; read-only approved brief access for developers."""
+    """Ensure the authenticated developer owns the requested project."""
     project = db.get(Project, project_id)
     if project is None:
         raise NotFoundError(f"Project {project_id} was not found.", code="PROJECT_NOT_FOUND")
 
-    if user.role == "client":
-        if project.owner_id != user.id:
-            raise ForbiddenError("You do not have permission to access this project.")
-        return project
-
-    # Developer role: read-only access strictly to approved projects.
-    if not project.is_approved:
-        raise ForbiddenError("Developers can only view approved project briefs.")
+    if project.owner_id != user.id:
+        raise ForbiddenError("You do not have permission to access this project.")
     return project
 
 
 def get_project_with_write_access(db: Session, project_id: int, user: User) -> Project:
-    """Only the owning client may mutate a project."""
+    """Only the owning developer may modify a project."""
     project = db.get(Project, project_id)
     if project is None:
         raise NotFoundError(f"Project {project_id} was not found.", code="PROJECT_NOT_FOUND")
 
-    if user.role != "client" or project.owner_id != user.id:
-        raise ForbiddenError("Only the project owner (client) can modify this project.")
+    if project.owner_id != user.id:
+        raise ForbiddenError("Only the project owner can modify this project.")
     return project

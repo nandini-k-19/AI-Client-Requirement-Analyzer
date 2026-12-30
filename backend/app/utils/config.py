@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
 
+    # Optional Hackathon Judge Demo Account (configured strictly via env — never hardcoded!)
+    demo_judge_email: str = Field(default="")
+    demo_judge_password: str = Field(default="")
+
+    # Optional external video generation API key (Screen 3 uses honest interactive fallback when blank)
+    video_api_key: str = Field(default="")
+
     @model_validator(mode="after")
     def _normalize_db_url(self) -> "Settings":
         self.database_url = normalize_database_url(self.database_url)

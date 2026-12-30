@@ -5,18 +5,30 @@ export default {
   theme: {
     extend: {
       colors: {
+        db: {
+          primary: '#789B82',
+          forest: '#285943',
+          'forest-dark': '#1F4634',
+          sage: '#A8BFA8',
+          'sage-light': '#EEF2EB',
+          bg: '#F6F5EF',
+          card: '#FFFFFF',
+          text: '#26332C',
+          muted: '#68766C',
+          border: '#DFE6DD',
+        },
         brand: {
-          bg: '#F8FAFC',
-          sidebar: '#111827',
-          blue: '#2563EB',
-          cyan: '#06B6D4',
-          green: '#16A34A',
-          purple: '#7C3AED',
-          text: '#1E293B',
+          bg: '#F6F5EF',
+          forest: '#285943',
+          primary: '#789B82',
+          sage: '#A8BFA8',
+          tint: '#EEF2EB',
+          text: '#26332C',
         },
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Manrope', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       spacing: {
@@ -26,10 +38,10 @@ export default {
         xs: '2px',
       },
       boxShadow: {
-        xs: '0 1px 2px rgba(15, 23, 42, 0.05)',
-        soft: '0 2px 12px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)',
-        card: '0 4px 20px -4px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.03)',
-        glow: '0 8px 28px -6px rgba(37, 99, 235, 0.28)',
+        xs: '0 1px 2px rgba(38, 51, 44, 0.04)',
+        soft: '0 2px 14px -2px rgba(40, 89, 67, 0.06), 0 1px 3px rgba(38, 51, 44, 0.04)',
+        card: '0 6px 24px -6px rgba(40, 89, 67, 0.08), 0 1px 3px rgba(38, 51, 44, 0.04)',
+        glow: '0 10px 28px -8px rgba(40, 89, 67, 0.28)',
       },
       animation: {
         'fade-in': 'fadeIn 0.25s ease-out',

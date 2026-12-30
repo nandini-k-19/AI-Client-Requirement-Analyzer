@@ -30,11 +30,26 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const register = useCallback(async ({ name, email, password, role }) => {
-    const data = await api.register({ name, email, password, role });
+  const register = useCallback(async ({ name, email, password, confirm_password }) => {
+    const payload = { name, email, password };
+    if (confirm_password) payload.confirm_password = confirm_password;
+    const data = await api.register(payload);
     setToken(data.access_token);
     setUser(data.user);
     return data.user;
+  }, []);
+
+  const demoLogin = useCallback(async () => {
+    const data = await api.demoLogin();
+    setToken(data.access_token);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const profile = await api.profile();
+    setUser(profile);
+    return profile;
   }, []);
 
   const logout = useCallback(() => {
@@ -43,7 +58,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAuthenticated: Boolean(user), login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, isAuthenticated: Boolean(user), login, register, demoLogin, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

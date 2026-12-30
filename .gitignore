@@ -47,6 +47,7 @@ pnpm-debug.log*
 *.sqlite3
 *.bak
 *.backup
+backend/uploads/
 
 # =========================
 # Logs, OS & Editors

@@ -41,7 +41,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[str] = mapped_column(String(20), nullable=False, default="client")
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="developer")
     reset_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reset_token_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -305,3 +305,23 @@ class ProjectRevision(Base):
     )
 
     project: Mapped["Project"] = relationship(back_populates="revisions")
+
+
+class ProjectImage(Base):
+    """Per-project uploaded design reference images analyzed by Gemini Vision."""
+
+    __tablename__ = "project_images"
+    __table_args__ = (Index("idx_project_images_project_id", "project_id"),)
+
+    id: Mapped[int] = mapped_column(PK_ID, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(
+        PK_ID, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    original_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    stored_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    ai_description: Mapped[str | None] = mapped_column(LONG_TEXT, nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )

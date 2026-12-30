@@ -1,4 +1,4 @@
-"""Project CRUD routes with role-based ownership checks."""
+"""Project CRUD routes with developer ownership checks."""
 
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import func, select
@@ -22,7 +22,6 @@ from app.schemas.unified import (
     RevisionOut,
 )
 from app.services.revision_log import log_revision
-from app.utils.exceptions import ForbiddenError
 from app.utils.security import (
     get_current_user,
     get_project_with_read_access,
@@ -38,9 +37,6 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProjectOut:
-    if current_user.role != "client":
-        raise ForbiddenError("Only client accounts can create new projects.")
-
     project = Project(
         owner_id=current_user.id,
         title=payload.title,
@@ -67,19 +63,11 @@ def list_projects(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ProjectOut]:
-    if current_user.role == "client":
-        stmt = (
-            select(Project)
-            .where(Project.owner_id == current_user.id)
-            .order_by(Project.updated_at.desc())
-        )
-    else:
-        # Developers see approved projects only (read-only).
-        stmt = (
-            select(Project)
-            .where(Project.is_approved.is_(True))
-            .order_by(Project.updated_at.desc())
-        )
+    stmt = (
+        select(Project)
+        .where(Project.owner_id == current_user.id)
+        .order_by(Project.updated_at.desc())
+    )
     rows = db.execute(stmt).scalars().all()
     return [ProjectOut.model_validate(p) for p in rows]
 

@@ -2,24 +2,72 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --db-primary: #789B82;
+  --db-forest: #285943;
+  --db-forest-hover: #1F4634;
+  --db-sage: #A8BFA8;
+  --db-sage-light: #EEF2EB;
+  --db-bg: #F6F5EF;
+  --db-card: #FFFFFF;
+  --db-text: #26332C;
+  --db-muted: #68766C;
+  --db-border: #DFE6DD;
+}
+
 @layer base {
   html {
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    color: var(--db-text);
   }
 
   body {
-    @apply bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B1120] dark:text-slate-100;
+    background-color: var(--db-bg);
+    background-image:
+      radial-gradient(at 0% 0%, rgba(168, 191, 168, 0.16) 0px, transparent 52%),
+      radial-gradient(at 100% 100%, rgba(120, 155, 130, 0.12) 0px, transparent 48%);
+    background-attachment: fixed;
+    color: var(--db-text);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Manrope', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
 
   ::selection {
-    @apply bg-blue-600/15 text-blue-900 dark:bg-blue-500/30 dark:text-blue-100;
+    background-color: rgba(120, 155, 130, 0.25);
+    color: #285943;
   }
 }
 
-/* Custom sleek scrollbars */
+.db-dot-grid {
+  background-image: radial-gradient(rgba(120, 155, 130, 0.24) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.db-surface {
+  background-color: var(--db-card);
+  border: 1px solid var(--db-border);
+  box-shadow: 0 4px 20px -6px rgba(40, 89, 67, 0.06), 0 1px 2px rgba(38, 51, 44, 0.03);
+}
+
+.db-input {
+  @apply rounded-xl border border-[#DFE6DD] bg-white text-[#26332C] placeholder-[#8A978D] transition focus:border-[#789B82] focus:outline-none focus:ring-2 focus:ring-[#A8BFA8]/40;
+}
+
+.db-btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#285943] font-semibold text-white shadow-soft transition hover:bg-[#1F4634] disabled:opacity-60;
+}
+
+.db-btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] font-semibold text-[#285943] transition hover:bg-[#E2E9DD] disabled:opacity-60;
+}
+
+/* Sleek sage scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -30,9 +78,30 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply rounded-full bg-slate-300 dark:bg-slate-700;
+  background-color: rgba(120, 155, 130, 0.45);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-slate-400 dark:bg-slate-600;
+  background-color: rgba(40, 89, 67, 0.65);
+}
+
+/* Lightweight ambient floating motion for subtle AI decorative elements */
+@keyframes dbFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.db-float-slow {
+  animation: dbFloatSlow 8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-float-slow {
+    animation: none;
+  }
 }

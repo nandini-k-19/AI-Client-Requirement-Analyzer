@@ -171,6 +171,7 @@ def test_all_nine_tables_created(db_session) -> None:
         "project_briefs",
         "demo_approvals",
         "project_revisions",
+        "project_images",
     }
     assert set(inspect(eng).get_table_names()) == expected
     assert set(Base.metadata.tables.keys()) == expected
@@ -181,17 +182,46 @@ def test_full_restaurant_e2e_workflow_and_roles(
 ) -> None:
     session, _ = db_session
     with _make_client(session, test_settings, monkeypatch) as client:
-        # 1. Register client & developer
+        # 1. Attempting to pass role="client" is rejected (developer-only registration)
+        assert (
+            client.post(
+                "/auth/register",
+                json={
+                    "name": "Blocked Client",
+                    "email": "blocked@restaurant.com",
+                    "password": "StrongPassword@123",
+                    "role": "client",
+                },
+            ).status_code
+            == 422
+        )
+
+        # Password mismatch rejected
+        assert (
+            client.post(
+                "/auth/register",
+                json={
+                    "name": "Mismatch Dev",
+                    "email": "mismatch@devbrief.com",
+                    "password": "StrongPassword@123",
+                    "confirm_password": "DifferentPassword@456",
+                },
+            ).status_code
+            == 422
+        )
+
+        # Register two developer accounts (automatically receive role="developer")
         c_reg = client.post(
             "/auth/register",
             json={
-                "name": "Asha Client",
+                "name": "Asha Dev",
                 "email": "asha@restaurant.com",
                 "password": "StrongPassword@123",
-                "role": "client",
+                "confirm_password": "StrongPassword@123",
             },
         )
         assert c_reg.status_code == 201
+        assert c_reg.json()["user"]["role"] == "developer"
         c_headers = {"Authorization": f"Bearer {c_reg.json()['access_token']}"}
 
         d_reg = client.post(
@@ -200,27 +230,13 @@ def test_full_restaurant_e2e_workflow_and_roles(
                 "name": "Vamshi Dev",
                 "email": "vamshi@devbrief.com",
                 "password": "StrongPassword@123",
-                "role": "developer",
             },
         )
         assert d_reg.status_code == 201
+        assert d_reg.json()["user"]["role"] == "developer"
         d_headers = {"Authorization": f"Bearer {d_reg.json()['access_token']}"}
 
-        # Developer cannot create projects
-        assert (
-            client.post(
-                "/projects",
-                headers=d_headers,
-                json={
-                    "title": "Blocked",
-                    "category": "Restaurant Website",
-                    "original_description": "Developer attempting to create project.",
-                },
-            ).status_code
-            == 403
-        )
-
-        # 2. Client creates restaurant project with incomplete description
+        # 2. First developer creates restaurant project with incomplete description
         proj = client.post(
             "/projects",
             headers=c_headers,
@@ -233,8 +249,16 @@ def test_full_restaurant_e2e_workflow_and_roles(
         assert proj.status_code == 201
         project_id = proj.json()["id"]
 
-        # Developer cannot view unapproved project
+        # Another developer cannot view or edit someone else's project
         assert client.get(f"/projects/{project_id}", headers=d_headers).status_code == 403
+        assert (
+            client.put(
+                f"/projects/{project_id}",
+                headers=d_headers,
+                json={"title": "Other dev cannot edit"},
+            ).status_code
+            == 403
+        )
 
         # 3. Screen 1: add requirement, run AI analysis, answer questions, confirm
         assert (
@@ -360,9 +384,10 @@ def test_full_restaurant_e2e_workflow_and_roles(
         assert appr.status_code == 200
         assert appr.json()["demo_status"] == "approved"
 
-        # Developer can now view approved project (read-only)
-        assert client.get(f"/projects/{project_id}", headers=d_headers).status_code == 200
-        assert client.get(f"/projects/{project_id}/brief", headers=d_headers).status_code == 200
+        # Owner still accesses approved project; other developers remain isolated
+        assert client.get(f"/projects/{project_id}", headers=c_headers).status_code == 200
+        assert client.get(f"/projects/{project_id}/brief", headers=c_headers).status_code == 200
+        assert client.get(f"/projects/{project_id}", headers=d_headers).status_code == 403
         assert (
             client.put(
                 f"/projects/{project_id}",
@@ -393,7 +418,6 @@ def test_unauthorized_and_ai_failures(
                 "name": "Owner",
                 "email": "owner@example.com",
                 "password": "StrongPassword@123",
-                "role": "client",
             },
         ).json()["access_token"]
         h = {"Authorization": f"Bearer {tok}"}
@@ -443,10 +467,9 @@ def test_requirement_edit_delete_project_rename_and_password_reset(
         reg = client.post(
             "/auth/register",
             json={
-                "name": "Asha Client",
+                "name": "Asha Dev",
                 "email": "editflow@example.com",
                 "password": "StrongPassword@123",
-                "role": "client",
             },
         ).json()
         h = {"Authorization": f"Bearer {reg['access_token']}"}
@@ -579,7 +602,6 @@ def test_dynamic_feature_management_chat_and_cross_screen_sync(
                 "name": "Sync Owner",
                 "email": "syncowner@example.com",
                 "password": "StrongPassword@123",
-                "role": "client",
             },
         ).json()
         h = {"Authorization": f"Bearer {reg['access_token']}"}
@@ -676,3 +698,253 @@ def test_dynamic_feature_management_chat_and_cross_screen_sync(
         assert sync_after["is_approved"] is False
         proj_final = client.get(f"/projects/{pid}", headers=h).json()
         assert proj_final["original_description"] == "I need a modern website for my restaurant."
+
+
+def test_docx_export_website_generator_and_chat_update_brief(
+    db_session, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, _ = db_session
+    mock_chat_brief = {
+        "reply": "Added online payments and order tracking to your documentation.",
+        "changed_sections": ["Functional Requirements", "Website Pages"],
+        "updated_brief": {
+            **MOCK_BRIEF,
+            "functional_requirements": [
+                *MOCK_BRIEF["functional_requirements"],
+                "Online payment checkout",
+                "Real-time order tracking",
+            ],
+        },
+    }
+
+    def brief_chat_handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8")
+        if "live editable documentation editor" in body:
+            return httpx.Response(200, json=_gemini_envelope(mock_chat_brief))
+        if "creating a developer-ready Project Brief" in body:
+            return httpx.Response(200, json=_gemini_envelope(MOCK_BRIEF))
+        return httpx.Response(200, json=_gemini_envelope(MOCK_ANALYSIS))
+
+    with _make_client(session, test_settings, monkeypatch, ai_handler=brief_chat_handler) as client:
+        reg = client.post(
+            "/auth/register",
+            json={
+                "name": "Doc Editor",
+                "email": "doceditor@example.com",
+                "password": "StrongPassword@123",
+            },
+        ).json()
+        h = {"Authorization": f"Bearer {reg['access_token']}"}
+        pid = client.post(
+            "/projects",
+            headers=h,
+            json={
+                "title": "Garden Cafe",
+                "category": "Restaurant Website",
+                "original_description": "Modern cafe website with menu and online booking.",
+            },
+        ).json()["id"]
+
+        # Screen 2 conversational documentation creation/update works directly
+        cu = client.post(
+            f"/projects/{pid}/brief/chat-update",
+            headers=h,
+            json={"message": "Add online payments and order tracking", "history": [], "current_brief": None},
+        )
+        assert cu.status_code == 200
+        assert cu.json()["brief"]["version_number"] == 1
+        assert "Functional Requirements" in cu.json()["changed_sections"]
+        assert "Online payment checkout" in cu.json()["brief"]["functional_requirements"]
+
+        # Real DOCX download
+        dx = client.get(f"/projects/{pid}/brief/docx", headers=h)
+        assert dx.status_code == 200
+        assert "wordprocessingml.document" in dx.headers["content-type"]
+        assert dx.content.startswith(b"PK")
+
+        # Safe starter website HTML generation & download
+        web = client.get(f"/projects/{pid}/website?download=true", headers=h)
+        assert web.status_code == 200
+        assert "text/html" in web.headers["content-type"]
+        assert "attachment;" in web.headers.get("content-disposition", "")
+        assert "Garden Cafe" in web.text or "Spice Garden" in web.text
+
+
+def test_judge_demo_login_and_reference_image_upload(
+    db_session, test_settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    session, _ = db_session
+    import app.routes.images as images_mod
+
+    monkeypatch.setattr(images_mod, "UPLOAD_ROOT", (tmp_path / "uploads").resolve())
+
+    # 1. Judge demo disabled when env vars blank
+    with _make_client(session, test_settings, monkeypatch) as client:
+        info = client.get("/auth/demo-info").json()
+        assert info["enabled"] is False
+        assert client.post("/auth/demo-login").status_code == 503
+
+    # 2. Judge demo enabled when configured via settings (password never returned)
+    demo_settings = Settings(
+        app_env="test",
+        database_url="sqlite:///:memory:",
+        jwt_secret_key="unit-test-secret-key-at-least-32-chars-long",
+        gemini_api_key="test-gemini-key",
+        gemini_model="gemini-flash-lite-latest",
+        ai_max_retries=0,
+        demo_judge_email="devbrief.judge.demo@gmail.com",
+        demo_judge_password="JudgeDemoTestPassword@2026",
+    )
+
+    def vision_handler(request: httpx.Request) -> httpx.Response:
+        if "Analyze this website design reference image" in request.content.decode("utf-8"):
+            return httpx.Response(
+                200,
+                json=_gemini_envelope(
+                    {
+                        "summary": "Minimal sage-green layout with clean hero and card grid.",
+                        "layout_notes": "Sticky top nav and 3-column feature section.",
+                        "color_palette": ["#285943", "#F6F5EF"],
+                        "branding_notes": "Geometric leaf/document emblem.",
+                    }
+                ),
+            )
+        return httpx.Response(200, json=_gemini_envelope(MOCK_ANALYSIS))
+
+    with _make_client(session, demo_settings, monkeypatch, ai_handler=vision_handler) as client:
+        info = client.get("/auth/demo-info").json()
+        assert info["enabled"] is True
+        assert info["email"] == "devbrief.judge.demo@gmail.com"
+        assert "password" not in info
+
+        login_res = client.post("/auth/demo-login")
+        assert login_res.status_code == 200
+        assert login_res.json()["user"]["role"] == "developer"
+        h = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+        pid = client.post(
+            "/projects",
+            headers=h,
+            json={
+                "title": "Demo Reference Site",
+                "category": "Restaurant Website",
+                "original_description": "Testing image upload with Gemini Vision.",
+            },
+        ).json()["id"]
+
+        # Reject invalid file type
+        bad = client.post(
+            f"/projects/{pid}/images",
+            headers=h,
+            files=[("files", ("notes.txt", b"hello", "text/plain"))],
+        )
+        assert bad.status_code == 400
+
+        # Upload valid PNG
+        tiny_png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+            b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        up = client.post(
+            f"/projects/{pid}/images",
+            headers=h,
+            files=[("files", ("homepage_ref.png", tiny_png, "image/png"))],
+        )
+        assert up.status_code == 201
+        img_id = up.json()[0]["id"]
+        assert "sage-green" in (up.json()[0]["ai_description"] or "")
+
+        # List & stream file
+        listed = client.get(f"/projects/{pid}/images", headers=h).json()
+        assert len(listed) == 1
+        streamed = client.get(f"/projects/{pid}/images/{img_id}/file", headers=h)
+        assert streamed.status_code == 200
+        assert streamed.headers["content-type"] == "image/png"
+
+        # Delete image
+        assert client.delete(f"/projects/{pid}/images/{img_id}", headers=h).status_code == 204
+        assert client.get(f"/projects/{pid}/images", headers=h).json() == []
+
+
+def test_workspace_dashboard_history_library_connectors_and_account(
+    db_session, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, _ = db_session
+    with _make_client(session, test_settings, monkeypatch) as client:
+        r1 = client.post(
+            "/auth/register",
+            json={"name": "Dev One", "email": "devone@example.com", "password": "StrongPassword@123"},
+        ).json()
+        h1 = {"Authorization": f"Bearer {r1['access_token']}"}
+        r2 = client.post(
+            "/auth/register",
+            json={"name": "Dev Two", "email": "devtwo@example.com", "password": "StrongPassword@123"},
+        ).json()
+        h2 = {"Authorization": f"Bearer {r2['access_token']}"}
+
+        # Dev One creates a project & runs analysis
+        pid = client.post(
+            "/projects",
+            headers=h1,
+            json={
+                "title": "Dev One Portfolio",
+                "category": "Portfolio Website",
+                "original_description": "Developer portfolio with project showcase and contact form.",
+            },
+        ).json()["id"]
+        client.post(f"/projects/{pid}/analyze", headers=h1)
+
+        # Real stats isolated per developer
+        ov1 = client.get("/workspace/overview", headers=h1).json()
+        assert ov1["stats"]["saved_projects"] == 1
+        assert len(ov1["recent_activity"]) >= 1
+        ov2 = client.get("/workspace/overview", headers=h2).json()
+        assert ov2["stats"]["saved_projects"] == 0
+        assert ov2["recent_activity"] == []
+
+        # History & Library
+        hist = client.get("/workspace/history?activity_type=ai_activity", headers=h1).json()
+        assert len(hist) >= 1
+        lib = client.get("/workspace/library", headers=h1).json()
+        assert "counts" in lib and "items" in lib
+
+        # Connectors honest status + zero secrets
+        conns = client.get("/workspace/connectors", headers=h1).json()
+        cmap = {c["id"]: c["status"] for c in conns}
+        assert cmap["gemini"] == "connected"
+        assert cmap["github"] == "not_configured"
+        assert cmap["figma"] == "not_configured"
+        assert "test-gemini-key" not in json.dumps(conns)
+
+        # Export & Profile update & Password change & Account delete
+        exp = client.get("/workspace/export", headers=h1).json()
+        assert len(exp["projects"]) == 1
+        assert "password_hash" not in json.dumps(exp)
+
+        upd = client.put("/auth/profile", headers=h1, json={"name": "Dev One Updated"})
+        assert upd.status_code == 200 and upd.json()["name"] == "Dev One Updated"
+
+        assert (
+            client.post(
+                "/auth/change-password",
+                headers=h1,
+                json={"current_password": "StrongPassword@123", "new_password": "NewStrongPassword@456"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/auth/login",
+                json={"email": "devone@example.com", "password": "NewStrongPassword@456"},
+            ).status_code
+            == 200
+        )
+        assert client.delete("/auth/account", headers=h1).status_code == 204
+        assert (
+            client.post(
+                "/auth/login",
+                json={"email": "devone@example.com", "password": "NewStrongPassword@456"},
+            ).status_code
+            == 401
+        )

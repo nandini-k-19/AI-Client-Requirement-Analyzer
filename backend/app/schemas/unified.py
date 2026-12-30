@@ -3,9 +3,9 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
-UserRole = Literal["client", "developer"]
+UserRole = Literal["developer"]
 ReqStatus = Literal["confirmed", "missing", "unclear", "conflicting"]
 ReqSource = Literal["client", "ai"]
 FeatureSelection = Literal["yes", "no", "pending"]
@@ -23,13 +23,13 @@ def _clean_list(items: list[str]) -> list[str]:
     return [i.strip() for i in items if i and i.strip()]
 
 
-# --- Auth ---
+# --- Auth (Developer-Only) ---
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., min_length=2, max_length=150)
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
-    role: UserRole = "client"
+    confirm_password: str | None = Field(default=None, min_length=8, max_length=128)
 
     @field_validator("name")
     @classmethod
@@ -40,6 +40,12 @@ class RegisterRequest(BaseModel):
     @classmethod
     def lower_email(cls, v: EmailStr) -> str:
         return str(v).strip().lower()
+
+    @model_validator(mode="after")
+    def check_passwords_match(self) -> "RegisterRequest":
+        if self.confirm_password is not None and self.password != self.confirm_password:
+            raise ValueError("Passwords do not match.")
+        return self
 
 
 class LoginRequest(BaseModel):
@@ -383,6 +389,19 @@ class ProposedActionOut(BaseModel):
 class ProjectChatResponse(BaseModel):
     reply: str
     proposed_actions: list[ProposedActionOut] = Field(default_factory=list)
+
+
+class BriefChatUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(..., min_length=1, max_length=4000)
+    history: list[ChatHistoryItem] = Field(default_factory=list)
+    current_brief: dict[str, Any] | None = None
+
+
+class BriefChatUpdateResponse(BaseModel):
+    reply: str
+    changed_sections: list[str] = Field(default_factory=list)
+    brief: BriefOut
 
 
 class SyncStatusOut(BaseModel):

@@ -5,6 +5,7 @@ unreachable, times out, or returns invalid JSON, raises clear HTTP 502/503/504 e
 """
 
 from abc import ABC, abstractmethod
+import base64
 import json
 import logging
 import re
@@ -104,6 +105,25 @@ class AIChatResult(BaseModel):
     proposed_actions: list[AIChatProposedAction] = Field(default_factory=list)
 
 
+class AIBriefChatUpdateResult(BaseModel):
+    """Gemini response for Screen 2 split-screen live chat + documentation editor."""
+
+    model_config = ConfigDict(extra="ignore")
+    reply: str = Field(..., min_length=1, max_length=4000)
+    changed_sections: list[str] = Field(default_factory=list)
+    updated_brief: AIBriefResult
+
+
+class AIImageAnalysisResult(BaseModel):
+    """Visual layout/palette/branding notes extracted by Gemini Vision."""
+
+    model_config = ConfigDict(extra="ignore")
+    summary: str = Field(..., min_length=5, max_length=2500)
+    layout_notes: str = Field(default="", max_length=1000)
+    color_palette: list[str] = Field(default_factory=list)
+    branding_notes: str = Field(default="", max_length=1000)
+
+
 class AIClientProtocol(ABC):
     @abstractmethod
     def analyze_project(
@@ -161,6 +181,30 @@ class AIClientProtocol(ABC):
         brief_summary: dict[str, Any] | None,
     ) -> AIChatResult:
         """Conversational AI assistant returning reply + explicit proposed actions."""
+
+    @abstractmethod
+    def chat_update_brief(
+        self,
+        *,
+        user_message: str,
+        chat_history: list[dict[str, str]],
+        title: str,
+        category: str,
+        original_description: str,
+        requirements: list[dict[str, Any]],
+        current_brief: dict[str, Any] | None,
+    ) -> AIBriefChatUpdateResult:
+        """Create or update structured project documentation from a developer conversation."""
+
+    @abstractmethod
+    def analyze_reference_image(
+        self,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        filename: str,
+    ) -> AIImageAnalysisResult:
+        """Analyze an uploaded reference image for layout, colors, UI design, and branding."""
 
 
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -488,6 +532,112 @@ Recent Chat History: {json.dumps(chat_history[-10:], ensure_ascii=False)}
 Developer Message: {user_message}
 """.strip()
         return self._call_gemini_json(prompt, AIChatResult)
+
+    def chat_update_brief(
+        self,
+        *,
+        user_message: str,
+        chat_history: list[dict[str, str]],
+        title: str,
+        category: str,
+        original_description: str,
+        requirements: list[dict[str, Any]],
+        current_brief: dict[str, Any] | None,
+    ) -> AIBriefChatUpdateResult:
+        prompt = f"""
+You are DevBrief's AI documentation architect working side-by-side with a developer in a live editable documentation editor.
+Understand the developer's latest message, preserve any manual edits already present in Current Brief Draft, and return ONLY valid JSON matching this schema:
+{{
+  "reply": "Clear summary of what you updated in the documentation (or answer to the developer's question).",
+  "changed_sections": ["Overview", "Functional Requirements", "Website Pages"],
+  "updated_brief": {{
+    "title": "{title}",
+    "overview": "concise project overview",
+    "problem_statement": "clear problem statement",
+    "objectives": ["..."],
+    "functional_requirements": ["..."],
+    "non_functional_requirements": ["..."],
+    "user_roles": ["..."],
+    "website_pages": ["..."],
+    "ui_ux_requirements": ["..."],
+    "technical_requirements": ["..."],
+    "scope": {{
+      "included": ["..."],
+      "excluded": ["..."],
+      "open_questions": ["..."]
+    }}
+  }}
+}}
+
+Rules:
+- ALWAYS preserve existing manual edits in Current Brief Draft unless the developer explicitly asks to remove or change them.
+- If Current Brief Draft is null, generate a complete, realistic 11-section specification from the Original Description and Requirements.
+- If the developer asks to add a feature (e.g., payments, auth, booking, notifications, dashboards), add it cleanly to functional_requirements, website_pages (if applicable), technical_requirements (if applicable), and scope.included.
+- Keep updated_brief structured, concise, and developer-ready.
+- Never alter the original description.
+
+Project Title: {title}
+Category: {category}
+Original Description: {original_description}
+Requirements Context: {json.dumps(requirements, ensure_ascii=False)}
+Current Brief Draft: {json.dumps(current_brief, ensure_ascii=False)}
+Recent Conversation: {json.dumps(chat_history[-10:], ensure_ascii=False)}
+Developer Message: {user_message}
+""".strip()
+        return self._call_gemini_json(prompt, AIBriefChatUpdateResult)
+
+    def analyze_reference_image(
+        self,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        filename: str,
+    ) -> AIImageAnalysisResult:
+        if not self._api_key:
+            raise ServiceUnavailableError(
+                message="Gemini AI API key is not configured.",
+                code="AI_NOT_CONFIGURED",
+            )
+        b64 = base64.b64encode(image_bytes).decode("ascii")
+        prompt = (
+            f"Analyze this website design reference image ('{filename}') for a developer. "
+            "Describe layout structure, color palette hex/names, typography/UI style, logo/branding references, "
+            "and visible page sections. Return ONLY valid JSON matching: "
+            '{"summary": "...", "layout_notes": "...", "color_palette": ["#..."], "branding_notes": "..."}'
+        )
+        body = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": prompt},
+                        {"inlineData": {"mimeType": mime_type, "data": b64}},
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+            },
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
+        }
+        try:
+            with httpx.Client(timeout=httpx.Timeout(self._timeout), transport=self._transport) as client:
+                response = client.post(self._endpoint(), json=body, headers=headers)
+        except httpx.TimeoutException as exc:
+            raise GatewayTimeoutError("Gemini Vision request timed out.", code="AI_TIMEOUT") from exc
+        except httpx.RequestError as exc:
+            raise ServiceUnavailableError("Unable to reach Gemini Vision.", code="AI_UNAVAILABLE") from exc
+        if response.status_code < 200 or response.status_code >= 300:
+            raise BadGatewayError("Gemini Vision rejected the image request.", code="AI_BAD_STATUS")
+        try:
+            envelope = response.json()
+            text_out = envelope["candidates"][0]["content"]["parts"][0]["text"]
+            return AIImageAnalysisResult.model_validate(_extract_json_object(text_out))
+        except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
+            raise BadGatewayError("Gemini Vision returned invalid JSON.", code="AI_INVALID_RESPONSE") from exc
 
 
 def get_ai_client() -> AIClientProtocol:

@@ -12,11 +12,14 @@ from app.models import (
     DemoApproval,
     FeatureRecommendation,
     ProjectBrief,
+    ProjectImage,
     Requirement,
     User,
 )
 from app.schemas.unified import (
     ApprovalOut,
+    BriefChatUpdateRequest,
+    BriefChatUpdateResponse,
     BriefOut,
     BriefUpdateRequest,
     DemoApprovalRequest,
@@ -24,8 +27,10 @@ from app.schemas.unified import (
     DemoPreviewOut,
 )
 from app.services.demo_preview_service import build_demo_preview
+from app.services.docx_service import build_brief_docx_bytes
 from app.services.pdf_service import build_brief_pdf_bytes
 from app.services.revision_log import log_revision
+from app.services.website_generator_service import build_starter_website_html
 from app.utils.exceptions import ConflictError, NotFoundError
 from app.utils.security import (
     get_current_user,
@@ -208,6 +213,133 @@ def download_brief_pdf(
             "Content-Disposition": f'attachment; filename="{safe_name}_v{brief.version_number}.pdf"'
         },
     )
+
+
+@router.get("/brief/docx")
+def download_brief_docx(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Download editable Microsoft Word (.docx) specification for the latest brief."""
+    project = get_project_with_read_access(db, project_id, current_user)
+    brief = _get_latest_brief(db, project.id)
+    if brief is None:
+        raise NotFoundError("No project brief available to export.", code="BRIEF_NOT_FOUND")
+
+    docx_bytes = build_brief_docx_bytes(project, brief)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in project.title)[:50] or "devbrief"
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}_v{brief.version_number}.docx"'
+        },
+    )
+
+
+@router.post("/brief/chat-update", response_model=BriefChatUpdateResponse)
+def chat_update_brief(
+    project_id: int,
+    payload: BriefChatUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_client: AIClientProtocol = Depends(get_ai_client),
+) -> BriefChatUpdateResponse:
+    """Screen 2 conversational AI editor: updates/creates a versioned brief while keeping manual edits."""
+    project = get_project_with_write_access(db, project_id, current_user)
+    reqs = db.execute(select(Requirement).where(Requirement.project_id == project.id)).scalars().all()
+    latest = _get_latest_brief(db, project.id)
+
+    current_draft = payload.current_brief
+    if current_draft is None and latest is not None:
+        current_draft = BriefOut.model_validate(latest).model_dump(mode="json")
+
+    ref_images = db.execute(
+        select(ProjectImage).where(ProjectImage.project_id == project.id)
+    ).scalars().all()
+    img_reqs = [
+        {"description": f"[Reference Image: {img.original_name}] {img.ai_description}", "status": "confirmed", "type": "UI/UX"}
+        for img in ref_images
+        if img.ai_description
+    ]
+
+    result = ai_client.chat_update_brief(
+        user_message=payload.message.strip(),
+        chat_history=[item.model_dump() for item in payload.history],
+        title=project.title,
+        category=project.category,
+        original_description=project.original_description,
+        requirements=[
+            {"description": r.description, "status": r.status, "type": r.requirement_type}
+            for r in reqs
+        ]
+        + img_reqs,
+        current_brief=current_draft,
+    )
+
+    ub = result.updated_brief
+    next_version = project.current_brief_version + 1
+    brief = ProjectBrief(
+        project_id=project.id,
+        version_number=next_version,
+        title=ub.title,
+        overview=ub.overview,
+        problem_statement=ub.problem_statement,
+        objectives=ub.objectives,
+        functional_requirements=ub.functional_requirements,
+        non_functional_requirements=ub.non_functional_requirements,
+        user_roles=ub.user_roles,
+        website_pages=ub.website_pages,
+        ui_ux_requirements=ub.ui_ux_requirements,
+        technical_requirements=ub.technical_requirements,
+        scope=ub.scope,
+        is_finalized=False,
+    )
+    db.add(brief)
+    project.current_brief_version = next_version
+    project.status = "brief_ready"
+    project.is_approved = False
+    project.demo_status = "pending"
+
+    log_revision(
+        db,
+        project_id=project.id,
+        description=f"Updated project brief v{next_version} via AI Chatbox.",
+        changed_by=current_user.name,
+    )
+    db.commit()
+    db.refresh(brief)
+
+    return BriefChatUpdateResponse(
+        reply=result.reply,
+        changed_sections=result.changed_sections,
+        brief=BriefOut.model_validate(brief),
+    )
+
+
+@router.get("/website")
+def get_generated_website(
+    project_id: int,
+    download: bool = False,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Return a safe, HTML-escaped responsive starter website generated from the brief."""
+    project = get_project_with_read_access(db, project_id, current_user)
+    brief = _get_latest_brief(db, project.id)
+    if brief is None:
+        raise NotFoundError("Create documentation on Screen 2 before generating the website.", code="BRIEF_NOT_FOUND")
+
+    feats = db.execute(
+        select(FeatureRecommendation).where(FeatureRecommendation.project_id == project.id)
+    ).scalars().all()
+    html_doc = build_starter_website_html(project, brief, list(feats))
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in project.title)[:50] or "devbrief"
+    headers = {}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="{safe_name}_website_v{brief.version_number}.html"'
+    return Response(content=html_doc, media_type="text/html; charset=utf-8", headers=headers)
 
 
 @router.get("/demo", response_model=DemoPreviewOut)

@@ -15,7 +15,8 @@ export default function InteractiveDemoPreview({ demo }) {
   });
   const [reservationConfirmed, setReservationConfirmed] = useState(null);
 
-  const isRestaurant = (demo.category || '').toLowerCase().includes('restaurant') ||
+  const isRestaurant =
+    (demo.category || '').toLowerCase().includes('restaurant') ||
     (demo.category || '').toLowerCase().includes('food') ||
     (demo.category || '').toLowerCase().includes('bakery');
 
@@ -29,23 +30,23 @@ export default function InteractiveDemoPreview({ demo }) {
   };
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-slate-300 shadow-sm">
+    <div className="mt-4 overflow-hidden rounded-2xl border border-[#DFE6DD] shadow-soft">
       {/* Interactive Navbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-5 py-3 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#26332C] px-5 py-3 text-white">
         <span className="inline-flex items-center gap-2 text-sm font-bold">
-          {isRestaurant && <UtensilsCrossed className="h-4 w-4 text-amber-400" />}
+          {isRestaurant && <UtensilsCrossed className="h-4 w-4 text-[#A8BFA8]" />}
           {demo.title}
         </span>
-        <nav className="flex flex-wrap gap-2 text-xs">
+        <nav className="flex flex-wrap gap-1.5 text-xs">
           {demo.nav_items.map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setActiveNav(item)}
-              className={`rounded-md px-2.5 py-1 transition ${
+              className={`rounded-lg px-2.5 py-1 transition ${
                 activeNav === item
-                  ? 'bg-white/20 font-semibold text-white'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[#789B82] font-semibold text-white'
+                  : 'text-[#EEF2EB]/80 hover:bg-white/10 hover:text-white'
               }`}
             >
               {item}
@@ -55,18 +56,23 @@ export default function InteractiveDemoPreview({ demo }) {
       </div>
 
       {/* Hero Section */}
-      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 px-6 py-10 text-center text-white">
+      <div
+        className="px-6 py-10 text-center text-white"
+        style={{
+          background: 'linear-gradient(135deg, #285943 0%, #4E7A61 55%, #789B82 100%)',
+        }}
+      >
         <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide">
           Preview Mode · {activeNav}
         </span>
         <h3 className="mt-3 text-2xl font-extrabold">{demo.title}</h3>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-blue-100">{demo.tagline}</p>
+        <p className="mx-auto mt-2 max-w-xl text-sm text-[#EEF2EB]">{demo.tagline}</p>
         <button
           type="button"
           onClick={() =>
             setActiveNav(isRestaurant ? 'Reservations' : demo.nav_items?.[1] || 'Features')
           }
-          className="mt-5 inline-block rounded-lg bg-white px-5 py-2 text-xs font-bold text-blue-700 shadow hover:bg-blue-50"
+          className="mt-5 inline-block rounded-xl bg-[#F6F5EF] px-5 py-2 text-xs font-bold text-[#285943] shadow transition hover:bg-white"
         >
           {demo.hero_cta}
         </button>
@@ -81,21 +87,21 @@ export default function InteractiveDemoPreview({ demo }) {
                 key={sec.id}
                 className={`rounded-xl border p-5 transition ${
                   activeNav === 'Reservations'
-                    ? 'border-blue-400 bg-blue-50/40 ring-1 ring-blue-200'
-                    : 'border-slate-200 bg-slate-50/60'
+                    ? 'border-[#789B82] bg-[#EEF2EB] ring-1 ring-[#A8BFA8]'
+                    : 'border-[#DFE6DD] bg-[#F6F5EF]/70'
                 }`}
               >
-                <h4 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <CalendarDays className="h-4 w-4 text-blue-600" /> {sec.title} (Interactive Test Form)
+                <h4 className="flex items-center gap-2 text-sm font-bold text-[#26332C]">
+                  <CalendarDays className="h-4 w-4 text-[#285943]" /> {sec.title} (Interactive Test Form)
                 </h4>
 
                 {reservationConfirmed ? (
-                  <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+                  <div className="mt-3 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] p-4 text-xs text-[#285943]">
                     <p className="flex items-center gap-1.5 font-bold">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <CheckCircle2 className="h-4 w-4 text-[#285943]" />
                       Demo Booking Confirmed ({reservationConfirmed.reference})
                     </p>
-                    <p className="mt-1">
+                    <p className="mt-1 text-[#26332C]">
                       Table for <strong>{reservationConfirmed.partySize}</strong> under{' '}
                       <strong>{reservationConfirmed.guestName}</strong> on{' '}
                       <strong>{reservationConfirmed.date}</strong> at{' '}
@@ -104,7 +110,7 @@ export default function InteractiveDemoPreview({ demo }) {
                     <button
                       type="button"
                       onClick={() => setReservationConfirmed(null)}
-                      className="mt-2 font-semibold text-emerald-700 underline"
+                      className="mt-2 font-semibold text-[#285943] underline"
                     >
                       Make another test booking
                     </button>
@@ -116,25 +122,25 @@ export default function InteractiveDemoPreview({ demo }) {
                       value={reservation.guestName}
                       onChange={(e) => setReservation((r) => ({ ...r, guestName: e.target.value }))}
                       placeholder="Guest Name"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="db-input px-3 py-2 text-xs"
                     />
                     <input
                       required
                       type="date"
                       value={reservation.date}
                       onChange={(e) => setReservation((r) => ({ ...r, date: e.target.value }))}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="db-input px-3 py-2 text-xs"
                     />
                     <input
                       type="time"
                       value={reservation.time}
                       onChange={(e) => setReservation((r) => ({ ...r, time: e.target.value }))}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="db-input px-3 py-2 text-xs"
                     />
                     <select
                       value={reservation.partySize}
                       onChange={(e) => setReservation((r) => ({ ...r, partySize: e.target.value }))}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      className="db-input px-3 py-2 text-xs"
                     >
                       {['1', '2', '3', '4', '5', '6', '8+'].map((n) => (
                         <option key={n} value={n}>
@@ -146,16 +152,16 @@ export default function InteractiveDemoPreview({ demo }) {
                       value={reservation.notes}
                       onChange={(e) => setReservation((r) => ({ ...r, notes: e.target.value }))}
                       placeholder="Special requests (optional)"
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:col-span-2"
+                      className="db-input px-3 py-2 text-xs sm:col-span-2"
                     />
                     <div className="sm:col-span-2">
                       <button
                         type="submit"
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                        className="rounded-xl bg-[#285943] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1F4634]"
                       >
                         Test Table Reservation
                       </button>
-                      <span className="ml-3 text-[11px] text-slate-500">
+                      <span className="ml-3 text-[11px] text-[#68766C]">
                         Simulated preview only — no real booking is sent.
                       </span>
                     </div>
@@ -170,23 +176,25 @@ export default function InteractiveDemoPreview({ demo }) {
               <div
                 key={sec.id}
                 className={`rounded-xl border p-4 ${
-                  activeNav === 'Contact' ? 'border-blue-400 bg-blue-50/40' : 'border-slate-200 bg-slate-50'
+                  activeNav === 'Contact'
+                    ? 'border-[#789B82] bg-[#EEF2EB]'
+                    : 'border-[#DFE6DD] bg-[#F6F5EF]/60'
                 }`}
               >
-                <h4 className="text-sm font-bold text-slate-900">{sec.title}</h4>
+                <h4 className="text-sm font-bold text-[#26332C]">{sec.title}</h4>
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
                   {(sec.items || []).map((it, idx) => (
-                    <div key={idx} className="flex items-start gap-2 rounded-lg bg-white p-3 text-xs">
+                    <div key={idx} className="flex items-start gap-2 rounded-lg border border-[#DFE6DD] bg-white p-3 text-xs">
                       {it.label === 'Hours' ? (
-                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#789B82]" />
                       ) : it.label === 'Phone' ? (
-                        <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                        <Phone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#789B82]" />
                       ) : (
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#789B82]" />
                       )}
                       <div>
-                        <p className="font-semibold text-slate-800">{it.label}</p>
-                        <p className="text-slate-600">{it.value}</p>
+                        <p className="font-semibold text-[#26332C]">{it.label}</p>
+                        <p className="text-[#68766C]">{it.value}</p>
                       </div>
                     </div>
                   ))}
@@ -197,16 +205,16 @@ export default function InteractiveDemoPreview({ demo }) {
 
           return (
             <div key={sec.id}>
-              <h4 className="text-sm font-bold text-slate-900">{sec.title}</h4>
+              <h4 className="text-sm font-bold text-[#26332C]">{sec.title}</h4>
               <div className="mt-2 grid gap-3 sm:grid-cols-3">
                 {(sec.items || []).map((it, idx) => (
                   <div
                     key={idx}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs transition hover:border-blue-300"
+                    className="rounded-xl border border-[#DFE6DD] bg-[#F6F5EF]/60 p-3 text-xs transition hover:border-[#A8BFA8] hover:bg-[#EEF2EB]/60"
                   >
-                    <p className="font-semibold text-slate-800">{it.title || it.label}</p>
+                    <p className="font-semibold text-[#26332C]">{it.title || it.label}</p>
                     {(it.description || it.value) && (
-                      <p className="mt-1 text-slate-600">{it.description || it.value}</p>
+                      <p className="mt-1 text-[#68766C]">{it.description || it.value}</p>
                     )}
                   </div>
                 ))}

@@ -78,6 +78,29 @@ export const api = {
   register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   profile: () => request('/auth/profile'),
+  updateProfile: (name) =>
+    request('/auth/profile', { method: 'PUT', body: JSON.stringify({ name }) }),
+  changePassword: (currentPassword, newPassword) =>
+    request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  deleteAccount: () => request('/auth/account', { method: 'DELETE' }),
+
+  // Workspace Dashboard
+  workspaceOverview: () => request('/workspace/overview'),
+  workspaceHistory: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.project_id) qs.set('project_id', String(params.project_id));
+    if (params.activity_type && params.activity_type !== 'all') qs.set('activity_type', params.activity_type);
+    if (params.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request(`/workspace/history${suffix}`);
+  },
+  workspaceLibrary: () => request('/workspace/library'),
+  workspaceConnectors: () => request('/workspace/connectors'),
+  exportAccountData: () => request('/workspace/export'),
+  downloadByPath: (path) => request(path, { expectBlob: true }),
   forgotPassword: (email) =>
     request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   resetPassword: (token, newPassword) =>
@@ -85,6 +108,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ token, new_password: newPassword }),
     }),
+  demoInfo: () => request('/auth/demo-info'),
+  demoLogin: () => request('/auth/demo-login', { method: 'POST' }),
 
   // Projects
   listProjects: () => request('/projects'),
@@ -127,12 +152,38 @@ export const api = {
     request(`/projects/${id}/chat`, { method: 'POST', body: JSON.stringify(payload) }),
   syncUpdate: (id) => request(`/projects/${id}/sync-update`, { method: 'POST' }),
 
-  // Screen 3
+  // Screen 2 & 3 — Documentation, Chat-Update, DOCX/PDF & Website
   generateBrief: (id) => request(`/projects/${id}/brief/generate`, { method: 'POST' }),
   getBrief: (id) => request(`/projects/${id}/brief`),
   updateBrief: (id, payload) =>
     request(`/projects/${id}/brief`, { method: 'PUT', body: JSON.stringify(payload) }),
+  chatUpdateBrief: (id, payload) =>
+    request(`/projects/${id}/brief/chat-update`, { method: 'POST', body: JSON.stringify(payload) }),
   downloadBriefPdf: (id) => request(`/projects/${id}/brief/pdf`, { expectBlob: true }),
+  downloadBriefDocx: (id) => request(`/projects/${id}/brief/docx`, { expectBlob: true }),
+  downloadWebsiteHtml: (id) => request(`/projects/${id}/website?download=true`, { expectBlob: true }),
+
+  // Reference images
+  listProjectImages: (id) => request(`/projects/${id}/images`),
+  uploadProjectImages: async (id, fileList) => {
+    const token = getToken();
+    const form = new FormData();
+    Array.from(fileList).forEach((f) => form.append('files', f));
+    const res = await fetch(`${API_BASE}/projects/${id}/images`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `Image upload failed (${res.status})`);
+    }
+    return data;
+  },
+  fetchProjectImageBlob: (id, imageId) =>
+    request(`/projects/${id}/images/${imageId}/file`, { expectBlob: true }),
+  deleteProjectImage: (id, imageId) =>
+    request(`/projects/${id}/images/${imageId}`, { method: 'DELETE' }),
 
   // Demo & approval
   getDemo: (id) => request(`/projects/${id}/demo`),

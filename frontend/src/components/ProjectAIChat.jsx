@@ -11,6 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { DevBriefBotAvatar } from './DevBriefLogo';
 
 const QUICK_PROMPTS = {
   screen1: [
@@ -55,7 +56,6 @@ export default function ProjectAIChat({
   projectId,
   screen,
   isOpen,
-  isClient,
   onClose,
   onApplyAction,
 }) {
@@ -178,15 +178,18 @@ export default function ProjectAIChat({
   return (
     <aside
       aria-label="Project AI Assistant"
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl"
+      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-[#DFE6DD] bg-[#F6F5EF] shadow-2xl"
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 text-white">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4" />
+      <div
+        className="flex items-center justify-between px-4 py-3.5 text-white"
+        style={{ background: 'linear-gradient(135deg, #285943 0%, #3E725A 100%)' }}
+      >
+        <div className="flex items-center gap-2.5">
+          <DevBriefBotAvatar size="sm" light />
           <div>
             <h2 className="text-sm font-bold leading-tight">DevBrief AI Assistant</h2>
-            <p className="text-[11px] text-blue-100">{SCREEN_LABELS[screen] || screen}</p>
+            <p className="text-[11px] text-[#EEF2EB]/80">{SCREEN_LABELS[screen] || screen}</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -195,7 +198,7 @@ export default function ProjectAIChat({
               type="button"
               onClick={handleClear}
               title="Clear chat history"
-              className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 hover:text-white"
+              className="rounded-lg p-1.5 text-[#EEF2EB]/80 transition hover:bg-white/15 hover:text-white"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -204,7 +207,7 @@ export default function ProjectAIChat({
             type="button"
             onClick={onClose}
             aria-label="Close AI chat"
-            className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 hover:text-white"
+            className="rounded-lg p-1.5 text-[#EEF2EB]/80 transition hover:bg-white/15 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -212,37 +215,35 @@ export default function ProjectAIChat({
       </div>
 
       {/* Info strip */}
-      <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[11px] text-slate-600">
-        {isClient
-          ? 'AI proposals are never auto-applied. Click Apply to save a change, or Dismiss to keep existing decisions.'
-          : 'Developer read-only mode: AI mutations are restricted to the project owner.'}
+      <div className="border-b border-[#DFE6DD] bg-[#EEF2EB] px-4 py-2 text-[11px] text-[#285943]">
+        AI proposals are never auto-applied. Click Apply to save a change, or Dismiss to keep existing decisions.
       </div>
 
       {/* Messages */}
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
-            <MessageSquare className="mx-auto h-6 w-6 text-blue-500" />
-            <p className="mt-2 text-xs font-semibold text-slate-800">
+          <div className="rounded-2xl border border-dashed border-[#A8BFA8] bg-white/80 p-4 text-center">
+            <div className="mx-auto flex justify-center">
+              <DevBriefBotAvatar size="lg" />
+            </div>
+            <p className="mt-2.5 text-xs font-semibold text-[#26332C]">
               Manage requirements, features &amp; docs from any screen
             </p>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Original client message stays immutable. Chat history is saved for this project.
+            <p className="mt-1 text-[11px] text-[#68766C]">
+              Original project input stays immutable. Chat history is saved for this project.
             </p>
-            {isClient && (
-              <div className="mt-3 space-y-1.5 text-left">
-                {(QUICK_PROMPTS[screen] || QUICK_PROMPTS.screen1).map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => sendMessage(prompt)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-700 transition hover:border-blue-300 hover:bg-blue-50"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="mt-3 space-y-1.5 text-left">
+              {(QUICK_PROMPTS[screen] || QUICK_PROMPTS.screen1).map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => sendMessage(prompt)}
+                  className="w-full rounded-xl border border-[#DFE6DD] bg-white px-3 py-2 text-[11px] text-[#26332C] transition hover:border-[#789B82] hover:bg-[#EEF2EB]"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((m) => (
@@ -251,20 +252,25 @@ export default function ProjectAIChat({
               className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
             >
               <div
-                className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
                   m.role === 'user'
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-800'
+                    ? 'bg-[#285943] text-white'
+                    : 'border border-[#DFE6DD] bg-white text-[#26332C]'
                 }`}
               >
                 <p className="whitespace-pre-wrap">{m.content}</p>
+                {m.createdAt && (
+                  <p className={`mt-1 text-[9px] ${m.role === 'user' ? 'text-[#EEF2EB]/75' : 'text-[#8A978D]'}`}>
+                    {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                )}
               </div>
 
               {m.role === 'assistant' &&
                 Array.isArray(m.proposed_actions) &&
                 m.proposed_actions.length > 0 && (
                   <div className="mt-2 w-full max-w-[95%] space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#68766C]">
                       Proposed Actions (Review Before Applying)
                     </p>
                     {m.proposed_actions.map((act) => {
@@ -272,32 +278,28 @@ export default function ProjectAIChat({
                       return (
                         <div
                           key={act._id}
-                          className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5 text-xs"
+                          className="rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] p-2.5 text-xs"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-700">
-                                {act.action_type.replace(/_/g, ' ')}
-                              </span>
-                              <p className="mt-1 font-medium text-slate-800">{act.label}</p>
-                            </div>
-                          </div>
+                          <span className="inline-block rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#285943] border border-[#DFE6DD]">
+                            {act.action_type.replace(/_/g, ' ')}
+                          </span>
+                          <p className="mt-1.5 font-medium text-[#26332C]">{act.label}</p>
 
                           {act.status === 'applied' ? (
-                            <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                            <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#285943]">
                               <Check className="h-3 w-3" /> Applied
                             </p>
                           ) : act.status === 'dismissed' ? (
-                            <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                            <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#68766C]">
                               <Ban className="h-3 w-3" /> Dismissed
                             </p>
-                          ) : isClient ? (
+                          ) : (
                             <div className="mt-2 flex gap-2">
                               <button
                                 type="button"
                                 disabled={Boolean(applyingKey)}
                                 onClick={() => handleApply(m.id, act)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#285943] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#1F4634] disabled:opacity-50"
                               >
                                 {isApplying ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -310,12 +312,12 @@ export default function ProjectAIChat({
                                 type="button"
                                 disabled={Boolean(applyingKey)}
                                 onClick={() => updateActionStatus(m.id, act._id, 'dismissed')}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#A8BFA8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#26332C] transition hover:bg-[#F6F5EF]"
                               >
                                 <Ban className="h-3 w-3" /> Dismiss
                               </button>
                             </div>
-                          ) : null}
+                          )}
                         </div>
                       );
                     })}
@@ -326,8 +328,8 @@ export default function ProjectAIChat({
         )}
 
         {sending && (
-          <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+          <div className="inline-flex items-center gap-2 rounded-2xl border border-[#DFE6DD] bg-white px-3.5 py-2 text-xs text-[#68766C]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#285943]" />
             Thinking with project context…
           </div>
         )}
@@ -335,22 +337,22 @@ export default function ProjectAIChat({
       </div>
 
       {chatError && (
-        <div className="mx-4 mb-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <div className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span>{chatError}</span>
         </div>
       )}
 
-      {/* Quick prompts bar when chat already has messages */}
-      {isClient && messages.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto border-t border-slate-100 px-4 py-2">
+      {/* Quick prompts bar */}
+      {messages.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto border-t border-[#DFE6DD] bg-[#EEF2EB]/60 px-4 py-2">
           {(QUICK_PROMPTS[screen] || []).slice(0, 2).map((prompt) => (
             <button
               key={prompt}
               type="button"
               onClick={() => sendMessage(prompt)}
               disabled={sending}
-              className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-medium text-slate-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-50"
+              className="shrink-0 rounded-full border border-[#DFE6DD] bg-white px-2.5 py-1 text-[10px] font-medium text-[#285943] transition hover:border-[#789B82] hover:bg-[#EEF2EB] disabled:opacity-50"
             >
               {prompt.length > 40 ? `${prompt.slice(0, 40)}…` : prompt}
             </button>
@@ -364,24 +366,20 @@ export default function ProjectAIChat({
           e.preventDefault();
           sendMessage();
         }}
-        className="flex items-center gap-2 border-t border-slate-200 bg-white px-3 py-3"
+        className="flex items-center gap-2 border-t border-[#DFE6DD] bg-white px-3 py-3"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          disabled={!isClient || sending}
-          placeholder={
-            isClient
-              ? 'Ask AI to add/edit/review anything…'
-              : 'Read-only for developer role'
-          }
-          className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
+          disabled={sending}
+          placeholder="Ask AI to add/edit/review anything…"
+          className="db-input flex-1 px-3 py-2 text-xs"
         />
         <button
           type="submit"
-          disabled={!isClient || sending || !input.trim()}
+          disabled={sending || !input.trim()}
           aria-label="Send message"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#285943] text-white transition hover:bg-[#1F4634] disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />
         </button>

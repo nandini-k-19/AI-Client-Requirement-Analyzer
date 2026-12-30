@@ -10,6 +10,7 @@ from app.models import (
     ClarificationQuestion,
     ClientAnswer,
     FeatureRecommendation,
+    ProjectImage,
     Requirement,
     User,
 )
@@ -230,6 +231,19 @@ def analyze_project(
         if q.id in ans_map
     ]
 
+    ref_images = db.execute(
+        select(ProjectImage).where(ProjectImage.project_id == project.id)
+    ).scalars().all()
+    image_context = [
+        {
+            "description": f"[Reference Image: {img.original_name}] {img.ai_description}",
+            "status": "confirmed",
+            "source": "client",
+        }
+        for img in ref_images
+        if img.ai_description
+    ]
+
     result = ai_client.analyze_project(
         title=project.title,
         category=project.category,
@@ -237,7 +251,8 @@ def analyze_project(
         existing_requirements=[
             {"description": r.description, "status": r.status, "source": r.source}
             for r in existing_reqs
-        ],
+        ]
+        + image_context,
         answered_questions=answered_pairs,
     )
 
