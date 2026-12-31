@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import DevBriefLogo from '../components/DevBriefLogo';
 import AmbientBackground from '../components/AmbientBackground';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 
 export default function AuthPage({ mode = 'login' }) {
   const isRegister = mode === 'register';
@@ -129,6 +130,9 @@ export default function AuthPage({ mode = 'login' }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 py-12">
       <AmbientBackground variant="hero" />
+      <div className="fixed right-4 top-4 z-30">
+        <ThemeSwitcher />
+      </div>
 
       <div className="w-full max-w-md rounded-2xl border border-[#DFE6DD] bg-white p-8 shadow-card">
         <Link to="/" className="mb-6 flex justify-center">

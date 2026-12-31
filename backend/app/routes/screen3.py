@@ -36,6 +36,7 @@ from app.services.website_generator_service import (
     build_starter_website_html,
     build_starter_website_zip,
 )
+from app.utils.config import Settings, get_settings
 from app.utils.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.utils.security import (
     get_current_user,
@@ -442,6 +443,29 @@ def get_demo_preview(
         .order_by(DemoApproval.created_at.desc())
     ).scalars().all()
     return build_demo_preview(project, brief, list(feats), list(approvals))
+
+
+@router.get("/demo/video-status")
+def get_demo_video_status(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Report real video renderer availability without exposing API keys."""
+    get_project_with_read_access(db, project_id, current_user)
+    ext_configured = bool(settings.video_api_key.strip())
+    return {
+        "external_configured": ext_configured,
+        "provider": "gemini_veo" if ext_configured else "browser_canvas_mediarecorder",
+        "model": settings.video_model if ext_configured else "html5-canvas-1280x720-30fps",
+        "client_video_export_supported": True,
+        "message": (
+            "External VIDEO_API_KEY configured."
+            if ext_configured
+            else "Built-in HTML5 Canvas video renderer is ready — generate and download a real playable walkthrough video with zero API key needed."
+        ),
+    }
 
 
 @router.post("/demo/approval", response_model=ApprovalOut)

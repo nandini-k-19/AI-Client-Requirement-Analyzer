@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import LandingPage from '../pages/LandingPage';
 import AuthPage from '../pages/AuthPage';
 import { AuthProvider } from '../context/AuthContext';
+import { ThemeProvider } from '../context/ThemeContext';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 import InteractiveDemoPreview from '../components/InteractiveDemoPreview';
 import DemoWalkthroughPlayer from '../components/DemoWalkthroughPlayer';
 import DeveloperSidebar from '../components/DeveloperSidebar';
@@ -100,7 +102,8 @@ describe('DevBrief Frontend', () => {
       />
     );
     expect(screen.getByRole('heading', { name: /Demo Video Preview/i })).toBeInTheDocument();
-    expect(screen.getByText(/Interactive Preview Fallback/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generate Demo Video/i })).toBeInTheDocument();
+    expect(screen.getByText(/Built-in HD Video Renderer Ready/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Play demo$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Replay demo$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Demo video progress bar/i })).toBeInTheDocument();
@@ -451,7 +454,27 @@ describe('DevBrief Frontend', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
     expect(screen.getByRole('button', { name: /Edit Document/i })).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: /^Demo$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Website$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Demo Video$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Website$/i })).not.toBeInTheDocument();
+  });
+
+  it('ThemeSwitcher updates document theme and persists selection to localStorage', () => {
+    render(
+      <ThemeProvider>
+        <ThemeSwitcher />
+      </ThemeProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Change theme/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Ocean Blue/i }));
+    expect(document.documentElement.dataset.theme).toBe('ocean');
+    expect(localStorage.getItem('devbrief_theme')).toBe('ocean');
+
+    fireEvent.click(screen.getByRole('button', { name: /Change theme/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Midnight/i }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem('devbrief_theme')).toBe('dark');
+
+    // Reset back to default sage theme
+    document.documentElement.dataset.theme = 'sage';
   });
 });

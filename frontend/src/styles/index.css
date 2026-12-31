@@ -2,7 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+:root[data-theme='sage'] {
   --db-primary: #789B82;
   --db-forest: #285943;
   --db-forest-hover: #1F4634;
@@ -13,6 +14,58 @@
   --db-text: #26332C;
   --db-muted: #68766C;
   --db-border: #DFE6DD;
+  --db-on-primary: #FFFFFF;
+  --db-glow-a: rgba(168, 191, 168, 0.16);
+  --db-glow-b: rgba(120, 155, 130, 0.12);
+}
+
+:root[data-theme='ocean'] {
+  --db-primary: #3B82F6;
+  --db-forest: #1E3A8A;
+  --db-forest-hover: #172E6E;
+  --db-sage: #93C5FD;
+  --db-sage-light: #EFF6FF;
+  --db-bg: #F4F7FB;
+  --db-card: #FFFFFF;
+  --db-text: #0F172A;
+  --db-muted: #475569;
+  --db-border: #DCE5F2;
+  --db-on-primary: #FFFFFF;
+  --db-glow-a: rgba(147, 197, 253, 0.2);
+  --db-glow-b: rgba(59, 130, 246, 0.1);
+}
+
+:root[data-theme='sand'] {
+  --db-primary: #9B7B62;
+  --db-forest: #5A4332;
+  --db-forest-hover: #473426;
+  --db-sage: #CBB7A3;
+  --db-sage-light: #F3ECE2;
+  --db-bg: #FAF6F0;
+  --db-card: #FFFFFF;
+  --db-text: #2B231E;
+  --db-muted: #6F6157;
+  --db-border: #E6DDD2;
+  --db-on-primary: #FFFFFF;
+  --db-glow-a: rgba(203, 183, 163, 0.22);
+  --db-glow-b: rgba(155, 123, 98, 0.12);
+}
+
+:root[data-theme='dark'] {
+  --db-primary: #7EB396;
+  --db-forest: #86B499;
+  --db-forest-hover: #9EC7AF;
+  --db-sage: #3B5446;
+  --db-sage-light: #19261F;
+  --db-bg: #0E1512;
+  --db-card: #151F1A;
+  --db-text: #E6EEE9;
+  --db-muted: #98AAA0;
+  --db-border: #25342C;
+  --db-on-primary: #0E1512;
+  --db-glow-a: rgba(126, 179, 150, 0.12);
+  --db-glow-b: rgba(40, 89, 67, 0.18);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -27,10 +80,11 @@
   body {
     background-color: var(--db-bg);
     background-image:
-      radial-gradient(at 0% 0%, rgba(168, 191, 168, 0.16) 0px, transparent 52%),
-      radial-gradient(at 100% 100%, rgba(120, 155, 130, 0.12) 0px, transparent 48%);
+      radial-gradient(at 0% 0%, var(--db-glow-a) 0px, transparent 52%),
+      radial-gradient(at 100% 100%, var(--db-glow-b) 0px, transparent 48%);
     background-attachment: fixed;
     color: var(--db-text);
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, h3, h4 {
@@ -39,35 +93,209 @@
   }
 
   ::selection {
-    background-color: rgba(120, 155, 130, 0.25);
-    color: #285943;
+    background-color: var(--db-glow-a);
+    color: var(--db-forest);
   }
 }
 
 .db-dot-grid {
-  background-image: radial-gradient(rgba(120, 155, 130, 0.24) 1px, transparent 1px);
+  background-image: radial-gradient(color-mix(in srgb, var(--db-primary) 26%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
 .db-surface {
   background-color: var(--db-card);
   border: 1px solid var(--db-border);
-  box-shadow: 0 4px 20px -6px rgba(40, 89, 67, 0.06), 0 1px 2px rgba(38, 51, 44, 0.03);
+  box-shadow: 0 4px 20px -6px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .db-input {
-  @apply rounded-xl border border-[#DFE6DD] bg-white text-[#26332C] placeholder-[#8A978D] transition focus:border-[#789B82] focus:outline-none focus:ring-2 focus:ring-[#A8BFA8]/40;
+  border-radius: 0.75rem;
+  border: 1px solid var(--db-border);
+  background-color: var(--db-card);
+  color: var(--db-text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.db-input::placeholder {
+  color: var(--db-muted);
+  opacity: 0.8;
+}
+.db-input:focus {
+  border-color: var(--db-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--db-glow-a);
 }
 
 .db-btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#285943] font-semibold text-white shadow-soft transition hover:bg-[#1F4634] disabled:opacity-60;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  background-color: var(--db-forest);
+  color: var(--db-on-primary);
+  font-weight: 600;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.18);
+}
+.db-btn-primary:hover:not(:disabled) {
+  background-color: var(--db-forest-hover);
+}
+.db-btn-primary:disabled {
+  opacity: 0.6;
 }
 
 .db-btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] font-semibold text-[#285943] transition hover:bg-[#E2E9DD] disabled:opacity-60;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--db-sage);
+  background-color: var(--db-sage-light);
+  color: var(--db-forest);
+  font-weight: 600;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+.db-btn-secondary:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+.db-btn-secondary:disabled {
+  opacity: 0.6;
 }
 
-/* Sleek sage scrollbars */
+/* Global theme mapping so alternate palettes apply cleanly to every screen */
+:root[data-theme='ocean'] .bg-\[\#285943\],
+:root[data-theme='sand'] .bg-\[\#285943\],
+:root[data-theme='dark'] .bg-\[\#285943\] {
+  background-color: var(--db-forest) !important;
+  color: var(--db-on-primary) !important;
+}
+:root[data-theme='ocean'] .hover\:bg-\[\#1F4634\]:hover,
+:root[data-theme='sand'] .hover\:bg-\[\#1F4634\]:hover,
+:root[data-theme='dark'] .hover\:bg-\[\#1F4634\]:hover {
+  background-color: var(--db-forest-hover) !important;
+}
+:root[data-theme='ocean'] .text-\[\#285943\],
+:root[data-theme='sand'] .text-\[\#285943\],
+:root[data-theme='dark'] .text-\[\#285943\] {
+  color: var(--db-forest) !important;
+}
+:root[data-theme='ocean'] .text-\[\#789B82\],
+:root[data-theme='sand'] .text-\[\#789B82\],
+:root[data-theme='dark'] .text-\[\#789B82\] {
+  color: var(--db-primary) !important;
+}
+:root[data-theme='ocean'] .text-\[\#26332C\],
+:root[data-theme='sand'] .text-\[\#26332C\],
+:root[data-theme='dark'] .text-\[\#26332C\] {
+  color: var(--db-text) !important;
+}
+:root[data-theme='ocean'] .text-\[\#68766C\],
+:root[data-theme='sand'] .text-\[\#68766C\],
+:root[data-theme='dark'] .text-\[\#68766C\] {
+  color: var(--db-muted) !important;
+}
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\],
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/65,
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/70,
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/80,
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/55,
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/50,
+:root[data-theme='ocean'] .bg-\[\#EEF2EB\]\/40,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\],
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/65,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/70,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/80,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/55,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/50,
+:root[data-theme='sand'] .bg-\[\#EEF2EB\]\/40,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\],
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/65,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/70,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/80,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/55,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/50,
+:root[data-theme='dark'] .bg-\[\#EEF2EB\]\/40 {
+  background-color: var(--db-sage-light) !important;
+}
+:root[data-theme='ocean'] .bg-\[\#F6F5EF\],
+:root[data-theme='ocean'] .bg-\[\#F6F5EF\]\/90,
+:root[data-theme='ocean'] .bg-\[\#F6F5EF\]\/85,
+:root[data-theme='ocean'] .bg-\[\#F6F5EF\]\/60,
+:root[data-theme='ocean'] .bg-\[\#F6F5EF\]\/50,
+:root[data-theme='sand'] .bg-\[\#F6F5EF\],
+:root[data-theme='sand'] .bg-\[\#F6F5EF\]\/90,
+:root[data-theme='sand'] .bg-\[\#F6F5EF\]\/85,
+:root[data-theme='sand'] .bg-\[\#F6F5EF\]\/60,
+:root[data-theme='sand'] .bg-\[\#F6F5EF\]\/50,
+:root[data-theme='dark'] .bg-\[\#F6F5EF\],
+:root[data-theme='dark'] .bg-\[\#F6F5EF\]\/90,
+:root[data-theme='dark'] .bg-\[\#F6F5EF\]\/85,
+:root[data-theme='dark'] .bg-\[\#F6F5EF\]\/60,
+:root[data-theme='dark'] .bg-\[\#F6F5EF\]\/50 {
+  background-color: var(--db-bg) !important;
+}
+:root[data-theme='ocean'] .border-\[\#DFE6DD\],
+:root[data-theme='sand'] .border-\[\#DFE6DD\],
+:root[data-theme='dark'] .border-\[\#DFE6DD\] {
+  border-color: var(--db-border) !important;
+}
+:root[data-theme='ocean'] .border-\[\#A8BFA8\],
+:root[data-theme='sand'] .border-\[\#A8BFA8\],
+:root[data-theme='dark'] .border-\[\#A8BFA8\] {
+  border-color: var(--db-sage) !important;
+}
+:root[data-theme='ocean'] .bg-\[\#1F3A2E\],
+:root[data-theme='sand'] .bg-\[\#1F3A2E\] {
+  background-color: var(--db-forest) !important;
+}
+:root[data-theme='dark'] .bg-white,
+:root[data-theme='dark'] .bg-white\/90,
+:root[data-theme='dark'] .bg-white\/85,
+:root[data-theme='dark'] .bg-white\/80 {
+  background-color: var(--db-card) !important;
+}
+:root[data-theme='dark'] .text-white {
+  color: #F4F7F5;
+}
+:root[data-theme='dark'] .bg-\[\#285943\].text-white,
+:root[data-theme='dark'] .bg-\[\#285943\] .text-white {
+  color: var(--db-on-primary) !important;
+}
+:root[data-theme='dark'] .bg-amber-50,
+:root[data-theme='dark'] .bg-amber-50\/70,
+:root[data-theme='dark'] .bg-amber-50\/60 {
+  background-color: rgba(180, 120, 20, 0.14) !important;
+}
+:root[data-theme='dark'] .text-amber-800,
+:root[data-theme='dark'] .text-amber-900 {
+  color: #F6CA6E !important;
+}
+:root[data-theme='dark'] .border-amber-200,
+:root[data-theme='dark'] .border-amber-300 {
+  border-color: rgba(245, 180, 65, 0.35) !important;
+}
+:root[data-theme='dark'] .bg-rose-50,
+:root[data-theme='dark'] .bg-rose-50\/60 {
+  background-color: rgba(200, 65, 85, 0.14) !important;
+}
+:root[data-theme='dark'] .text-rose-800 {
+  color: #FDA4AF !important;
+}
+:root[data-theme='dark'] .border-rose-200,
+:root[data-theme='dark'] .border-rose-300 {
+  border-color: rgba(244, 114, 130, 0.35) !important;
+}
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] textarea,
+:root[data-theme='dark'] select {
+  background-color: #101814;
+  color: var(--db-text);
+  border-color: var(--db-border);
+}
+
+/* Sleek scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -78,15 +306,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(120, 155, 130, 0.45);
+  background-color: color-mix(in srgb, var(--db-primary) 45%, transparent);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(40, 89, 67, 0.65);
+  background-color: var(--db-forest);
 }
 
-/* Lightweight ambient floating motion for subtle AI decorative elements */
 @keyframes dbFloatSlow {
   0%, 100% {
     transform: translateY(0px);

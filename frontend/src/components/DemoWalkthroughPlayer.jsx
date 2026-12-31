@@ -14,8 +14,11 @@ import {
   CheckCircle2,
   Info,
   RotateCcw,
+  Film,
+  Download,
 } from 'lucide-react';
 import InteractiveDemoPreview from './InteractiveDemoPreview';
+import { generateWalkthroughVideo } from '../utils/canvasVideoGenerator';
 
 /**
  * Single main demo video preview driven by the approved DevBrief specification.
@@ -67,7 +70,55 @@ export default function DemoWalkthroughPlayer({
   const [overallPct, setOverallPct] = useState(0);
   const [viewport, setViewport] = useState('desktop');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [renderingVideo, setRenderingVideo] = useState(false);
+  const [renderPct, setRenderPct] = useState(0);
+  const [renderLabel, setRenderLabel] = useState('');
+  const [videoResult, setVideoResult] = useState(null);
+  const [videoError, setVideoError] = useState('');
   const stageRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (videoResult?.url) URL.revokeObjectURL(videoResult.url);
+    };
+  }, [videoResult]);
+
+  const handleRenderRealVideo = async () => {
+    setVideoError('');
+    setRenderingVideo(true);
+    setRenderPct(0);
+    setRenderLabel('Preparing video renderer…');
+    try {
+      const res = await generateWalkthroughVideo({
+        demo,
+        brief,
+        onProgress: (pct, label) => {
+          setRenderPct(pct);
+          setRenderLabel(label);
+        },
+      });
+      setVideoResult((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return res;
+      });
+      setPlaying(false);
+    } catch (err) {
+      setVideoError(err?.message || 'Could not generate walkthrough video.');
+    } finally {
+      setRenderingVideo(false);
+    }
+  };
+
+  const handleDownloadVideo = () => {
+    if (!videoResult?.url) return;
+    const base = (demo?.title || brief?.title || 'devbrief').replace(/\s+/g, '_');
+    const a = document.createElement('a');
+    a.href = videoResult.url;
+    a.download = `${base}_demo_video.${videoResult.extension}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
 
   const sceneIdx = Math.min(scenes.length - 1, Math.floor((overallPct / 100) * scenes.length));
   const current = scenes[sceneIdx] || scenes[0];
@@ -137,11 +188,24 @@ export default function DemoWalkthroughPlayer({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!videoConfigured && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-900">
-              <Info className="h-3.5 w-3.5 text-amber-600" />
-              Interactive Preview Fallback (set VIDEO_API_KEY on backend for MP4)
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A8BFA8] bg-[#EEF2EB] px-3 py-1 text-[11px] font-medium text-[#285943]">
+              <Info className="h-3.5 w-3.5 text-[#789B82]" />
+              Built-in HD Video Renderer Ready (WebM/MP4)
             </span>
           )}
+          <button
+            type="button"
+            onClick={handleRenderRealVideo}
+            disabled={renderingVideo}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#285943] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1F4634] disabled:opacity-60"
+          >
+            {renderingVideo ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Film className="h-3.5 w-3.5" />
+            )}
+            {renderingVideo ? `Rendering ${renderPct}%` : videoResult ? 'Re-render Video' : 'Generate Demo Video'}
+          </button>
           <button
             type="button"
             onClick={onRegenerate}
@@ -157,6 +221,48 @@ export default function DemoWalkthroughPlayer({
           </button>
         </div>
       </div>
+
+      {/* Real Video Output Player / Error */}
+      {videoError && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          {videoError}
+        </div>
+      )}
+
+      {renderingVideo && (
+        <div className="rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] px-4 py-3 text-xs text-[#285943]">
+          <div className="flex items-center justify-between font-semibold">
+            <span>{renderLabel}</span>
+            <span>{renderPct}%</span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
+            <div className="h-full rounded-full bg-[#285943] transition-all" style={{ width: `${renderPct}%` }} />
+          </div>
+        </div>
+      )}
+
+      {videoResult?.url && (
+        <div className="overflow-hidden rounded-2xl border border-[#789B82] bg-[#121A15] shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-white">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#A8BFA8]">
+              <Film className="h-4 w-4" /> Generated Playable Demo Video (.{videoResult.extension})
+            </span>
+            <button
+              type="button"
+              onClick={handleDownloadVideo}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#789B82] px-3 py-1 text-xs font-semibold text-white hover:bg-[#8BAF94]"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Video
+            </button>
+          </div>
+          <video
+            src={videoResult.url}
+            controls
+            playsInline
+            className="max-h-[460px] w-full bg-black"
+          />
+        </div>
+      )}
 
       {/* Single Large Demo Video Stage */}
       <div

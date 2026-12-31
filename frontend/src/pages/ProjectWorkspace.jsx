@@ -47,6 +47,7 @@ import DevBriefLogo, { DevBriefBotAvatar } from '../components/DevBriefLogo';
 import AmbientBackground from '../components/AmbientBackground';
 import DemoWalkthroughPlayer from '../components/DemoWalkthroughPlayer';
 import ProjectAIChat from '../components/ProjectAIChat';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 
 const CATEGORIES = [
   'Restaurant Website',
@@ -939,6 +940,7 @@ export default function ProjectWorkspace() {
                 );
               })}
             </nav>
+            <ThemeSwitcher compact />
             <button
               type="button"
               onClick={() => setChatOpen(true)}
@@ -2204,32 +2206,19 @@ export default function ProjectWorkspace() {
                 </aside>
               </div>
 
-              {/* Bottom Navigation Buttons: Demo & Website */}
+              {/* Bottom Navigation Button: Demo Video */}
               <div className="db-surface flex flex-col gap-3 rounded-2xl px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[#68766C]">
-                  Ready to review your proposed design or preview the starter site?
+                  Ready to review your proposed demo video before creating your website?
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={() => setTab('screen3')}
-                    className="db-btn-secondary px-5 py-2.5 text-sm"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F3A2E] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943]"
                   >
-                    <PlayCircle className="h-4 w-4 text-[#285943]" />
-                    Demo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenWebsitePreview}
-                    disabled={busy === 'previewSite'}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F3A2E] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {busy === 'previewSite' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Globe className="h-4 w-4 text-[#A8BFA8]" />
-                    )}
-                    Website
+                    <PlayCircle className="h-4 w-4 text-[#A8BFA8]" />
+                    Demo Video
                   </button>
                 </div>
               </div>

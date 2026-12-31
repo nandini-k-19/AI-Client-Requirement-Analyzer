@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import AmbientBackground from '../components/AmbientBackground';
 import { DevBriefBotAvatar } from '../components/DevBriefLogo';
 import DeveloperSidebar from '../components/DeveloperSidebar';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 import {
   HistorySection,
   LibrarySection,
@@ -336,9 +337,12 @@ export default function UnifiedDashboard() {
                 : section}
             </span>
           </div>
-          <button type="button" onClick={() => setSection('build')} className="db-btn-primary px-3.5 py-1.5 text-xs">
-            <Plus className="h-3.5 w-3.5" /> Build Website
-          </button>
+          <div className="flex items-center gap-2.5">
+            <ThemeSwitcher compact />
+            <button type="button" onClick={() => setSection('build')} className="db-btn-primary px-3.5 py-1.5 text-xs">
+              <Plus className="h-3.5 w-3.5" /> Build Website
+            </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-7">

@@ -64,8 +64,9 @@ class Settings(BaseSettings):
     demo_judge_email: str = Field(default="")
     demo_judge_password: str = Field(default="")
 
-    # Optional external video generation API key (Screen 3 uses honest interactive fallback when blank)
+    # Optional external video generation API key (built-in HTML5 Canvas video works with zero key)
     video_api_key: str = Field(default="")
+    video_model: str = Field(default="veo-2.0-generate-001")
 
     @model_validator(mode="after")
     def _normalize_db_url(self) -> "Settings":

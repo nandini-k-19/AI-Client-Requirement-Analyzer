@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import DevBriefLogo from '../components/DevBriefLogo';
 import AmbientBackground from '../components/AmbientBackground';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 
 export default function LandingPage() {
   const [contactForm, setContactForm] = useState({
@@ -77,7 +78,8 @@ export default function LandingPage() {
           <Link to="/" aria-label="DevBrief Home">
             <DevBriefLogo size="md" showTagline />
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <ThemeSwitcher compact />
             <a
               href="#contact"
               className="hidden rounded-xl px-3 py-2 text-sm font-medium text-[#26332C] transition hover:bg-[#EEF2EB] sm:inline-block"
