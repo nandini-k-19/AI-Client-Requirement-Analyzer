@@ -264,7 +264,7 @@ export default function UnifiedDashboard() {
 
   const handleLogout = () => {
     logout();
-    navigate('/');
+    navigate('/login');
   };
 
   const stats = overview?.stats || {
@@ -304,7 +304,8 @@ export default function UnifiedDashboard() {
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        userName={user?.name}
+        user={user}
+        projects={projects}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

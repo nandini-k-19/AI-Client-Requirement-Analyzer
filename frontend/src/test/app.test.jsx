@@ -216,20 +216,23 @@ describe('DevBrief Frontend', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
-  it('DeveloperSidebar replaces Settings with About the Tool and shows Account only', () => {
+  it('DeveloperSidebar renders Projects, Recents, AccountMenu popup, Help submenu, Escape close, and Log out', () => {
     const onSelect = vi.fn();
     const onLogout = vi.fn();
     render(
-      <DeveloperSidebar
-        active="dashboard"
-        onSelect={onSelect}
-        onLogout={onLogout}
-        collapsed={false}
-        onToggleCollapse={() => {}}
-        mobileOpen={false}
-        onCloseMobile={() => {}}
-        userName="Nandini"
-      />
+      <MemoryRouter>
+        <DeveloperSidebar
+          active="dashboard"
+          onSelect={onSelect}
+          onLogout={onLogout}
+          collapsed={false}
+          onToggleCollapse={() => {}}
+          mobileOpen={false}
+          onCloseMobile={() => {}}
+          user={{ name: 'Nandini Kumari', email: 'n@example.com', plan: 'Free' }}
+          projects={[]}
+        />
+      </MemoryRouter>
     );
     [
       'Dashboard',
@@ -241,19 +244,77 @@ describe('DevBrief Frontend', () => {
       'Tools & Connectors',
       'About the Tool',
       'Help & Support',
-      'Logout',
     ].forEach((label) => {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.getByText('No projects')).toBeInTheDocument();
+    expect(screen.getByText('NK')).toBeInTheDocument();
+    expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Upgrade$/i })).toBeInTheDocument();
     expect(screen.queryByText(/Developer Account/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Account')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Nandini/i }));
-    expect(onSelect).toHaveBeenCalledWith('account');
+
+    // Open popup
+    fireEvent.click(screen.getByRole('button', { name: /Open account menu for Nandini Kumari/i }));
+    expect(screen.getByRole('menuitem', { name: /Upgrade plan/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Personalization/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Profile/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Settings/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Help$/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Log out/i })).toBeInTheDocument();
+
+    // Expand Help submenu
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Help$/i }));
+    expect(screen.getByRole('menuitem', { name: /Help center/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Report a problem/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Keyboard shortcuts/i })).toBeInTheDocument();
+
+    // Escape closes popup
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: /User account menu/i })).not.toBeInTheDocument();
+
+    // Outside click closes popup
+    fireEvent.click(screen.getByRole('button', { name: /Open account menu for Nandini Kumari/i }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu', { name: /User account menu/i })).not.toBeInTheDocument();
+
+    // Reopen and log out
+    fireEvent.click(screen.getByRole('button', { name: /Open account menu for Nandini Kumari/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Log out/i }));
+    expect(onLogout).toHaveBeenCalledTimes(1);
+
     fireEvent.click(screen.getByRole('button', { name: 'About the Tool' }));
     expect(onSelect).toHaveBeenCalledWith('about');
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
-    expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('DeveloperSidebar lists real Projects and newest-first Recents with truncation and active highlight', () => {
+    render(
+      <MemoryRouter>
+        <DeveloperSidebar
+          active="dashboard"
+          onSelect={() => {}}
+          onLogout={() => {}}
+          collapsed={false}
+          onToggleCollapse={() => {}}
+          mobileOpen={false}
+          onCloseMobile={() => {}}
+          user={{ name: 'Nandini Kumari', plan: 'Free' }}
+          activeProjectId={2}
+          projects={[
+            { id: 1, title: 'Older Cafe Website', updated_at: '2026-12-01T10:00:00Z' },
+            {
+              id: 2,
+              title: 'A Very Long Restaurant Ordering & Reservation Platform Title',
+              updated_at: '2026-12-20T10:00:00Z',
+            },
+          ]}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText('No projects')).not.toBeInTheDocument();
+    const links = screen.getAllByRole('link', { name: /A Very Long Restaurant/i });
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    expect(links[0].className).toContain('truncate');
+    expect(links[0].className).toContain('font-semibold');
   });
 
   it('AboutToolSection explains DevBrief without project settings controls', () => {

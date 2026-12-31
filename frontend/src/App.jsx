@@ -7,6 +7,15 @@ import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
 import UnifiedDashboard from './pages/UnifiedDashboard';
 import ProjectWorkspace from './pages/ProjectWorkspace';
+import {
+  UpgradePage,
+  PersonalizationPage,
+  ProfilePage,
+  SettingsPage,
+  HelpCenterPage,
+  ReportProblemPage,
+  ShortcutsPage,
+} from './pages/AccountPages';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -44,6 +53,62 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ProjectWorkspace />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/upgrade"
+              element={
+                <ProtectedRoute>
+                  <UpgradePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/personalization"
+              element={
+                <ProtectedRoute>
+                  <PersonalizationPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/help"
+              element={
+                <ProtectedRoute>
+                  <HelpCenterPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/help/report"
+              element={
+                <ProtectedRoute>
+                  <ReportProblemPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/help/shortcuts"
+              element={
+                <ProtectedRoute>
+                  <ShortcutsPage />
                 </ProtectedRoute>
               }
             />
