@@ -126,8 +126,27 @@ export const api = {
   deleteRequirement: (id, reqId) =>
     request(`/projects/${id}/requirements/${reqId}`, { method: 'DELETE' }),
   analyze: (id) => request(`/projects/${id}/analyze`, { method: 'POST' }),
+  reanalyze: (id, updated_description) =>
+    request(`/projects/${id}/reanalyze`, {
+      method: 'POST',
+      body: JSON.stringify({ updated_description }),
+    }),
   getAnalysis: (id) => request(`/projects/${id}/analysis`),
   getQuestions: (id) => request(`/projects/${id}/questions`),
+  addQuestion: (id, payload) =>
+    request(`/projects/${id}/questions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateQuestion: (id, questionId, question_text) =>
+    request(`/projects/${id}/questions/${questionId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ question_text }),
+    }),
+  deleteQuestion: (id, questionId) =>
+    request(`/projects/${id}/questions/${questionId}`, {
+      method: 'DELETE',
+    }),
   submitAnswers: (id, answers) =>
     request(`/projects/${id}/answers`, { method: 'POST', body: JSON.stringify({ answers }) }),
   confirmRequirements: (id) => request(`/projects/${id}/confirm`, { method: 'POST' }),
@@ -162,6 +181,8 @@ export const api = {
   downloadBriefPdf: (id) => request(`/projects/${id}/brief/pdf`, { expectBlob: true }),
   downloadBriefDocx: (id) => request(`/projects/${id}/brief/docx`, { expectBlob: true }),
   downloadWebsiteHtml: (id) => request(`/projects/${id}/website?download=true`, { expectBlob: true }),
+  downloadWebsiteFormat: (id, format = 'zip') =>
+    request(`/projects/${id}/website/download?format=${encodeURIComponent(format)}`, { expectBlob: true }),
 
   // Reference images
   listProjectImages: (id) => request(`/projects/${id}/images`),

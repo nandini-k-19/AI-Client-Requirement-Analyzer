@@ -7,12 +7,13 @@ import {
   History,
   FolderOpen,
   Plug,
-  Settings,
+  Info,
   HelpCircle,
   LogOut,
   ChevronLeft,
   ChevronRight,
   X,
+  User,
 } from 'lucide-react';
 import DevBriefLogo, { DevBriefBotAvatar } from './DevBriefLogo';
 
@@ -24,7 +25,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'history', label: 'History', icon: History },
   { id: 'library', label: 'Library', icon: FolderOpen },
   { id: 'connectors', label: 'Tools & Connectors', icon: Plug },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'about', label: 'About the Tool', icon: Info },
   { id: 'help', label: 'Help & Support', icon: HelpCircle },
 ];
 
@@ -73,7 +74,7 @@ export default function DeveloperSidebar({
       </div>
 
       {/* Navigation items */}
-      <nav aria-label="Developer navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {SIDEBAR_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = active === item.id;
@@ -96,15 +97,39 @@ export default function DeveloperSidebar({
         })}
       </nav>
 
-      {/* Footer / Logout */}
+      {/* Footer / Account & Logout */}
       <div className="border-t border-[#DFE6DD] p-3">
-        {!collapsed && userName && (
-          <div className="mb-2 rounded-xl bg-[#EEF2EB] px-3 py-2">
-            <p className="truncate text-xs font-bold text-[#26332C]">{userName}</p>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#285943]">
-              Developer Account
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={() => handlePick('account')}
+            title="Account"
+            aria-label="Account"
+            className={`mb-2 flex w-full items-center justify-center rounded-xl px-2 py-2 transition ${
+              active === 'account'
+                ? 'bg-[#285943] text-white shadow-soft'
+                : 'bg-[#EEF2EB] text-[#285943] hover:bg-[#DDE7DA]'
+            }`}
+          >
+            <User className="h-4 w-4 shrink-0" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handlePick('account')}
+            className={`mb-2 flex w-full flex-col rounded-xl px-3 py-2 text-left transition ${
+              active === 'account'
+                ? 'bg-[#285943] text-white shadow-soft'
+                : 'bg-[#EEF2EB] text-[#26332C] hover:bg-[#DDE7DA]'
+            }`}
+          >
+            <p className={`truncate text-xs font-bold ${active === 'account' ? 'text-white' : 'text-[#26332C]'}`}>
+              {userName || 'User'}
             </p>
-          </div>
+            <p className={`text-[10px] font-semibold uppercase tracking-wider ${active === 'account' ? 'text-[#EEF2EB]' : 'text-[#285943]'}`}>
+              Account
+            </p>
+          </button>
         )}
         <button
           type="button"

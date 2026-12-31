@@ -16,11 +16,27 @@ from app.models import (
 )
 from app.schemas.unified import (
     AnalysisGroupedOut,
+    GapItemOut,
+    QualityReportOut,
+    QuestionCreateRequest,
     QuestionOut,
+    QuestionUpdateRequest,
+    ReanalysisDiffOut,
+    ReanalyzeRequest,
     RequirementCreate,
     RequirementOut,
     RequirementUpdate,
     SubmitAnswersRequest,
+    VagueTermOut,
+)
+from app.services.evidence_service import (
+    build_gap_analysis,
+    build_quality_report,
+    compute_reanalysis_diff,
+    detect_contradictions,
+    detect_vague_terms,
+    find_evidence_in_text,
+    infer_question_priority,
 )
 from app.services.revision_log import log_revision
 from app.utils.exceptions import NotFoundError
@@ -33,7 +49,11 @@ from app.utils.security import (
 router = APIRouter(prefix="/projects/{project_id}", tags=["Screen 1 — Requirements & AI"])
 
 
-def _build_grouped_analysis(db: Session, project) -> AnalysisGroupedOut:
+def _build_grouped_analysis(
+    db: Session,
+    project,
+    reanalysis_diff: dict[str, list[str]] | None = None,
+) -> AnalysisGroupedOut:
     rows = db.execute(
         select(Requirement)
         .where(Requirement.project_id == project.id)
@@ -45,9 +65,40 @@ def _build_grouped_analysis(db: Session, project) -> AnalysisGroupedOut:
         "unclear": [],
         "conflicting": [],
     }
+    flat_for_quality: list[dict[str, str]] = []
     for row in rows:
         key = row.status if row.status in grouped else "unclear"
-        grouped[key].append(RequirementOut.model_validate(row))
+        evidence, clar = find_evidence_in_text(
+            row.description,
+            project.original_description,
+            row.status,
+            source=row.source,
+        )
+        req_out = RequirementOut.model_validate(row).model_copy(
+            update={"evidence_phrase": evidence, "clarification_needed": clar}
+        )
+        grouped[key].append(req_out)
+        flat_for_quality.append(
+            {"description": row.description, "status": row.status, "evidence_phrase": evidence}
+        )
+    vague_raw = detect_vague_terms(project.original_description) + detect_contradictions(
+        project.original_description
+    )
+    vague_terms = [VagueTermOut(**v) for v in vague_raw]
+    gaps = [
+        GapItemOut(**g)
+        for g in build_gap_analysis(project.original_description, project.category, flat_for_quality)
+    ]
+    open_qs = [
+        {"priority": infer_question_priority(q.question_text, q.category)}
+        for q in db.execute(
+            select(ClarificationQuestion).where(
+                ClarificationQuestion.project_id == project.id,
+                ClarificationQuestion.status == "open",
+            )
+        ).scalars().all()
+    ]
+    q_report = QualityReportOut(**build_quality_report(flat_for_quality, vague_raw, open_qs))
     return AnalysisGroupedOut(
         project_id=project.id,
         intent=project.last_analysis_intent,
@@ -57,6 +108,10 @@ def _build_grouped_analysis(db: Session, project) -> AnalysisGroupedOut:
         missing=grouped["missing"],
         unclear=grouped["unclear"],
         conflicting=grouped["conflicting"],
+        vague_terms=vague_terms,
+        gap_analysis=gaps,
+        quality_report=q_report,
+        reanalysis_diff=ReanalysisDiffOut(**reanalysis_diff) if reanalysis_diff else None,
     )
 
 
@@ -80,6 +135,7 @@ def _list_questions_with_answers(db: Session, project_id: int) -> list[QuestionO
                 question_text=q.question_text,
                 question_key=q.question_key,
                 category=q.category,
+                priority=infer_question_priority(q.question_text, q.category),
                 is_required=q.is_required,
                 status=q.status,
                 answer_text=ans.answer_text if ans else None,
@@ -359,6 +415,145 @@ def get_questions(
 ) -> list[QuestionOut]:
     project = get_project_with_read_access(db, project_id, current_user)
     return _list_questions_with_answers(db, project.id)
+
+
+@router.post("/questions", response_model=QuestionOut, status_code=status.HTTP_201_CREATED)
+def add_question(
+    project_id: int,
+    payload: QuestionCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> QuestionOut:
+    project = get_project_with_write_access(db, project_id, current_user)
+    q = ClarificationQuestion(
+        project_id=project.id,
+        question_text=payload.question_text,
+        question_key=f"custom_{abs(hash(payload.question_text)) % 1000000}",
+        category=payload.category,
+        is_required=True,
+        status="open",
+    )
+    db.add(q)
+    log_revision(
+        db,
+        project_id=project.id,
+        description="Added custom clarification question.",
+        changed_by=current_user.name,
+    )
+    db.commit()
+    db.refresh(q)
+    for item in _list_questions_with_answers(db, project.id):
+        if item.id == q.id:
+            return item
+    raise NotFoundError("Question not found.", code="QUESTION_NOT_FOUND")
+
+
+@router.delete("/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_question(
+    project_id: int,
+    question_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    project = get_project_with_write_access(db, project_id, current_user)
+    q = db.execute(
+        select(ClarificationQuestion).where(
+            ClarificationQuestion.id == question_id,
+            ClarificationQuestion.project_id == project.id,
+        )
+    ).scalar_one_or_none()
+    if q is None:
+        raise NotFoundError("Question not found.", code="QUESTION_NOT_FOUND")
+    db.delete(q)
+    log_revision(
+        db,
+        project_id=project.id,
+        description=f"Deleted clarification question #{question_id}.",
+        changed_by=current_user.name,
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/questions/{question_id}", response_model=QuestionOut)
+def update_question(
+    project_id: int,
+    question_id: int,
+    payload: QuestionUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> QuestionOut:
+    """Allow editing clarification question wording without losing history."""
+    project = get_project_with_write_access(db, project_id, current_user)
+    q = db.execute(
+        select(ClarificationQuestion).where(
+            ClarificationQuestion.id == question_id,
+            ClarificationQuestion.project_id == project.id,
+        )
+    ).scalar_one_or_none()
+    if q is None:
+        raise NotFoundError(
+            f"Question {question_id} not found for project {project.id}.",
+            code="QUESTION_NOT_FOUND",
+        )
+    q.question_text = payload.question_text
+    log_revision(
+        db,
+        project_id=project.id,
+        description=f"Edited clarification question #{question_id}.",
+        changed_by=current_user.name,
+    )
+    db.commit()
+    db.refresh(q)
+    items = _list_questions_with_answers(db, project.id)
+    for item in items:
+        if item.id == question_id:
+            return item
+    raise NotFoundError("Question not found.", code="QUESTION_NOT_FOUND")
+
+
+@router.post("/reanalyze", response_model=AnalysisGroupedOut)
+def reanalyze_updated_request(
+    project_id: int,
+    payload: ReanalyzeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_client: AIClientProtocol = Depends(get_ai_client),
+) -> AnalysisGroupedOut:
+    """Archive previous request in revision history, update text, re-run AI, and return diff."""
+    project = get_project_with_write_access(db, project_id, current_user)
+    prev_reqs = [
+        {"description": r.description, "status": r.status}
+        for r in db.execute(
+            select(Requirement).where(Requirement.project_id == project.id)
+        ).scalars().all()
+    ]
+    prev_description = project.original_description
+    log_revision(
+        db,
+        project_id=project.id,
+        description=f"Archived previous client request before re-analysis: {prev_description[:180]}",
+        changed_by=current_user.name,
+    )
+    project.original_description = payload.updated_description
+    if project.is_approved:
+        project.is_approved = False
+        project.demo_status = "pending"
+        project.status = "under_analysis"
+    db.flush()
+
+    grouped = analyze_project(
+        project_id=project_id,
+        db=db,
+        current_user=current_user,
+        ai_client=ai_client,
+    )
+    next_reqs = [
+        {"description": r.description, "status": r.status}
+        for r in (grouped.confirmed + grouped.missing + grouped.unclear + grouped.conflicting)
+    ]
+    diff = compute_reanalysis_diff(prev_reqs, next_reqs)
+    return _build_grouped_analysis(db, project, reanalysis_diff=diff)
 
 
 @router.post("/answers", response_model=list[QuestionOut])

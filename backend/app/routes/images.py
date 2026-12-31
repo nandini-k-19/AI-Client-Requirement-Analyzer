@@ -22,23 +22,26 @@ from app.utils.security import (
 router = APIRouter(prefix="/projects/{project_id}/images", tags=["Reference Images"])
 
 UPLOAD_ROOT = (Path(__file__).resolve().parents[2] / "uploads" / "projects").resolve()
-ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".pdf"}
 ALLOWED_MIME_TYPES = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
     "image/jpg": ".jpg",
     "image/webp": ".webp",
+    "application/pdf": ".pdf",
 }
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_IMAGES_PER_PROJECT = 6
 
 
 def _serialize(img: ProjectImage) -> dict[str, object]:
+    is_pdf = img.mime_type == "application/pdf" or img.original_name.lower().endswith(".pdf")
     return {
         "id": img.id,
         "project_id": img.project_id,
         "original_name": img.original_name,
         "mime_type": img.mime_type,
+        "file_type": "pdf" if is_pdf else "image",
         "file_size": img.file_size,
         "ai_description": img.ai_description,
         "uploaded_at": img.uploaded_at.isoformat() if img.uploaded_at else None,
@@ -91,18 +94,21 @@ async def upload_project_images(
         mime = (upload.content_type or "").lower()
         if ext not in ALLOWED_EXTENSIONS and mime not in ALLOWED_MIME_TYPES:
             raise BadRequestError(
-                f"Unsupported image format for '{raw_name}'. Allowed: PNG, JPG, JPEG, WEBP.",
+                f"Unsupported file format for '{raw_name}'. Allowed: PDF, PNG, JPG, JPEG, WEBP.",
                 code="INVALID_IMAGE_TYPE",
             )
         final_ext = ext if ext in ALLOWED_EXTENSIONS else ALLOWED_MIME_TYPES[mime]
-        final_mime = mime if mime in ALLOWED_MIME_TYPES else f"image/{'jpeg' if final_ext in ('.jpg', '.jpeg') else final_ext.lstrip('.')}"
+        if final_ext == ".pdf" or mime == "application/pdf":
+            final_mime = "application/pdf"
+        else:
+            final_mime = mime if mime in ALLOWED_MIME_TYPES else f"image/{'jpeg' if final_ext in ('.jpg', '.jpeg') else final_ext.lstrip('.')}"
 
         content = await upload.read()
         if not content:
             raise BadRequestError(f"Uploaded file '{raw_name}' is empty.", code="EMPTY_FILE")
         if len(content) > MAX_FILE_BYTES:
             raise BadRequestError(
-                f"Image '{raw_name}' exceeds the 5 MB limit.",
+                f"File '{raw_name}' exceeds the 5 MB limit.",
                 code="IMAGE_TOO_LARGE",
             )
 
@@ -111,16 +117,17 @@ async def upload_project_images(
         stored_path.write_bytes(content)
 
         ai_desc: str | None = None
-        try:
-            vision = ai_client.analyze_reference_image(
-                image_bytes=content,
-                mime_type=final_mime,
-                filename=raw_name,
-            )
-            ai_desc = vision.summary
-        except Exception:
-            # Image is still stored safely; AI description can be added if Gemini key is configured.
-            ai_desc = None
+        if final_mime != "application/pdf":
+            try:
+                vision = ai_client.analyze_reference_image(
+                    image_bytes=content,
+                    mime_type=final_mime,
+                    filename=raw_name,
+                )
+                ai_desc = vision.summary
+            except Exception:
+                # File is still stored safely; AI description can be added when Gemini is configured.
+                ai_desc = None
 
         rec = ProjectImage(
             project_id=project.id,
@@ -136,7 +143,7 @@ async def upload_project_images(
     log_revision(
         db,
         project_id=project.id,
-        description=f"Uploaded {len(saved_records)} design reference image(s).",
+        description=f"Uploaded {len(saved_records)} reference file(s).",
         changed_by=current_user.name,
     )
     db.commit()

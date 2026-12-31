@@ -182,8 +182,45 @@ class RequirementOut(BaseModel):
     requirement_type: str
     status: str
     source: str
+    evidence_phrase: str | None = None
+    clarification_needed: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class VagueTermOut(BaseModel):
+    term: str
+    original_phrase: str
+    reason: str
+    suggested_question: str
+    classification: str = "unclear"
+
+
+class ReanalysisDiffOut(BaseModel):
+    newly_identified: list[str] = Field(default_factory=list)
+    modified: list[str] = Field(default_factory=list)
+    previously_confirmed: list[str] = Field(default_factory=list)
+    newly_missing_or_unclear: list[str] = Field(default_factory=list)
+
+
+class GapItemOut(BaseModel):
+    area: str
+    missing_information: str
+    why_it_matters: str
+    priority: str
+    suggested_question: str
+
+
+class QualityReportOut(BaseModel):
+    total_requirements: int
+    confirmed_count: int
+    unclear_count: int
+    missing_count: int
+    vague_term_count: int
+    evidence_coverage_pct: int
+    unresolved_critical_questions: int
+    needs_human_confirmation: int
+    note: str
 
 
 class AnalysisGroupedOut(BaseModel):
@@ -195,6 +232,10 @@ class AnalysisGroupedOut(BaseModel):
     missing: list[RequirementOut]
     unclear: list[RequirementOut]
     conflicting: list[RequirementOut]
+    vague_terms: list[VagueTermOut] = Field(default_factory=list)
+    gap_analysis: list[GapItemOut] = Field(default_factory=list)
+    quality_report: QualityReportOut | None = None
+    reanalysis_diff: ReanalysisDiffOut | None = None
 
 
 class QuestionOut(BaseModel):
@@ -203,12 +244,44 @@ class QuestionOut(BaseModel):
     question_text: str
     question_key: str | None
     category: str
+    priority: str = "medium"
     is_required: bool
     status: str
     answer_text: str | None
     is_confirmed: bool | None
     answered_at: datetime | None
     created_at: datetime
+
+
+class QuestionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_text: str = Field(..., min_length=5, max_length=1500)
+    category: Literal["missing", "unclear", "conflicting"] = "missing"
+
+    @field_validator("question_text")
+    @classmethod
+    def strip_new_q(cls, v: str) -> str:
+        return _clean_text(v)
+
+
+class QuestionUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_text: str = Field(..., min_length=5, max_length=1500)
+
+    @field_validator("question_text")
+    @classmethod
+    def strip_q(cls, v: str) -> str:
+        return _clean_text(v)
+
+
+class ReanalyzeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    updated_description: str = Field(..., min_length=10, max_length=20000)
+
+    @field_validator("updated_description")
+    @classmethod
+    def strip_upd(cls, v: str) -> str:
+        return _clean_text(v)
 
 
 class AnswerItem(BaseModel):

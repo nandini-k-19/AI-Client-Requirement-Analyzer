@@ -9,6 +9,8 @@ import {
   Trash2,
   MessageSquare,
   AlertCircle,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { DevBriefBotAvatar } from './DevBriefLogo';
@@ -64,7 +66,92 @@ export default function ProjectAIChat({
   const [sending, setSending] = useState(false);
   const [applyingKey, setApplyingKey] = useState('');
   const [chatError, setChatError] = useState('');
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState('');
+  const recognitionRef = useRef(null);
   const endRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen && listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setListening(false);
+    }
+  }, [isOpen, listening]);
+
+  const toggleVoiceInput = () => {
+    setChatError('');
+    setVoiceNote('');
+    if (listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      typeof window !== 'undefined'
+        ? window.SpeechRecognition || window.webkitSpeechRecognition
+        : null;
+    if (!SpeechRecognition) {
+      setVoiceNote('Voice input requires a browser with Web Speech API support (e.g., Chrome or Edge).');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    const baseText = input.trim();
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript;
+      }
+      const combined = baseText ? `${baseText} ${transcript.trim()}` : transcript.trim();
+      setInput(combined);
+    };
+
+    recognition.onerror = (event) => {
+      setListening(false);
+      setVoiceNote(
+        event.error === 'not-allowed'
+          ? 'Microphone access was blocked. Allow microphone permissions and try again.'
+          : 'Could not transcribe audio. You can type your message directly.'
+      );
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+      setVoiceNote('Listening… Review or edit the transcribed text before sending.');
+    } catch {
+      setListening(false);
+      setVoiceNote('Unable to start microphone recording.');
+    }
+  };
 
   useEffect(() => {
     setMessages(loadMessages(projectId));
@@ -360,10 +447,31 @@ export default function ProjectAIChat({
         </div>
       )}
 
-      {/* Composer */}
+      {/* Composer (Text & Voice) */}
+      {(listening || voiceNote) && (
+        <div
+          className={`flex items-center gap-2 border-t px-4 py-1.5 text-[11px] ${
+            listening
+              ? 'border-[#A8BFA8] bg-[#EEF2EB] font-medium text-[#285943]'
+              : 'border-amber-200 bg-amber-50 text-amber-800'
+          }`}
+        >
+          {listening && <span className="h-2 w-2 animate-pulse rounded-full bg-rose-600" />}
+          <span>{voiceNote}</span>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (listening) {
+            try {
+              recognitionRef.current?.stop();
+            } catch {
+              // ignore
+            }
+            setListening(false);
+          }
+          setVoiceNote('');
           sendMessage();
         }}
         className="flex items-center gap-2 border-t border-[#DFE6DD] bg-white px-3 py-3"
@@ -372,9 +480,23 @@ export default function ProjectAIChat({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={sending}
-          placeholder="Ask AI to add/edit/review anything…"
+          placeholder="Type or speak to add/edit/review requirements…"
           className="db-input flex-1 px-3 py-2 text-xs"
         />
+        <button
+          type="button"
+          onClick={toggleVoiceInput}
+          disabled={sending}
+          aria-label={listening ? 'Stop voice recording' : 'Record voice message'}
+          title={listening ? 'Stop recording' : 'Record voice message'}
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border transition disabled:opacity-50 ${
+            listening
+              ? 'border-rose-300 bg-rose-50 text-rose-700 animate-pulse'
+              : 'border-[#DFE6DD] bg-[#F6F5EF] text-[#285943] hover:bg-[#EEF2EB]'
+          }`}
+        >
+          {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+        </button>
         <button
           type="submit"
           disabled={sending || !input.trim()}

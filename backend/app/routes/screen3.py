@@ -28,10 +28,15 @@ from app.schemas.unified import (
 )
 from app.services.demo_preview_service import build_demo_preview
 from app.services.docx_service import build_brief_docx_bytes
+from app.services.evidence_service import enrich_brief_scope, infer_question_priority
 from app.services.pdf_service import build_brief_pdf_bytes
 from app.services.revision_log import log_revision
-from app.services.website_generator_service import build_starter_website_html
-from app.utils.exceptions import ConflictError, NotFoundError
+from app.services.website_generator_service import (
+    build_starter_website_bundle,
+    build_starter_website_html,
+    build_starter_website_zip,
+)
+from app.utils.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.utils.security import (
     get_current_user,
     get_project_with_read_access,
@@ -71,6 +76,8 @@ def generate_brief(
 
     reqs = db.execute(select(Requirement).where(Requirement.project_id == project.id)).scalars().all()
     confirmed = [r.description for r in reqs if r.status == "confirmed"]
+    unclear = [r.description for r in reqs if r.status == "unclear"]
+    missing = [r.description for r in reqs if r.status == "missing"]
     unresolved = [f"[{r.status}] {r.description}" for r in reqs if r.status != "confirmed"]
 
     qs = db.execute(
@@ -84,6 +91,14 @@ def generate_brief(
         {"question": q.question_text, "answer": ans_map[q.id]}
         for q in qs
         if q.id in ans_map
+    ]
+    open_qs = [
+        {
+            "question_text": q.question_text,
+            "priority": infer_question_priority(q.question_text, q.category),
+        }
+        for q in qs
+        if q.id not in ans_map
     ]
 
     feats = db.execute(
@@ -103,6 +118,15 @@ def generate_brief(
         rejected_features=rejected,
     )
 
+    enriched_scope = enrich_brief_scope(
+        scope=ai_brief.scope,
+        confirmed_requirements=confirmed,
+        unclear_requirements=unclear,
+        missing_requirements=missing,
+        website_pages=ai_brief.website_pages,
+        clarification_questions=open_qs,
+    )
+
     next_version = project.current_brief_version + 1
     brief = ProjectBrief(
         project_id=project.id,
@@ -117,7 +141,7 @@ def generate_brief(
         website_pages=ai_brief.website_pages,
         ui_ux_requirements=ai_brief.ui_ux_requirements,
         technical_requirements=ai_brief.technical_requirements,
-        scope=ai_brief.scope,
+        scope=enriched_scope,
         is_finalized=False,
     )
     db.add(brief)
@@ -340,6 +364,62 @@ def get_generated_website(
     if download:
         headers["Content-Disposition"] = f'attachment; filename="{safe_name}_website_v{brief.version_number}.html"'
     return Response(content=html_doc, media_type="text/html; charset=utf-8", headers=headers)
+
+
+@router.get("/website/download")
+def download_generated_website_asset(
+    project_id: int,
+    format: str = "zip",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Download the generated website as ZIP, HTML, CSS, or JavaScript."""
+    project = get_project_with_read_access(db, project_id, current_user)
+    brief = _get_latest_brief(db, project.id)
+    if brief is None:
+        raise NotFoundError(
+            "Create documentation on Screen 2 before downloading the website.",
+            code="BRIEF_NOT_FOUND",
+        )
+
+    feats = db.execute(
+        select(FeatureRecommendation).where(FeatureRecommendation.project_id == project.id)
+    ).scalars().all()
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in project.title)[:50] or "devbrief"
+    fmt = format.strip().lower()
+
+    if fmt == "zip":
+        zip_bytes = build_starter_website_zip(project, brief, list(feats))
+        return Response(
+            content=zip_bytes,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_website_v{brief.version_number}.zip"'},
+        )
+
+    bundle = build_starter_website_bundle(project, brief, list(feats))
+    if fmt == "html":
+        return Response(
+            content=bundle["index.html"],
+            media_type="text/html; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_index.html"'},
+        )
+    if fmt == "css":
+        return Response(
+            content=bundle["styles.css"],
+            media_type="text/css; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_styles.css"'},
+        )
+    if fmt in ("js", "javascript"):
+        return Response(
+            content=bundle["script.js"],
+            media_type="application/javascript; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_script.js"'},
+        )
+
+    raise BadRequestError(
+        "Unsupported format. Choose zip, html, css, or js.",
+        code="INVALID_EXPORT_FORMAT",
+    )
 
 
 @router.get("/demo", response_model=DemoPreviewOut)

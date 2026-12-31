@@ -65,6 +65,8 @@ def build_brief_pdf_bytes(project: Project, brief: ProjectBrief) -> bytes:
             ),
             meta_style,
         ),
+        Paragraph("Original Client Request (Preserved)", heading_style),
+        Paragraph(escape(project.original_description), body_style),
         Paragraph("Project Overview", heading_style),
         Paragraph(escape(brief.overview), body_style),
         Paragraph("Problem Statement", heading_style),
@@ -90,25 +92,70 @@ def build_brief_pdf_bytes(project: Project, brief: ProjectBrief) -> bytes:
             ]
             story.append(ListFlowable(flow_items, bulletType="bullet", start="•"))
         else:
-            story.append(Paragraph("None specified.", body_style))
+            story.append(Paragraph("To be confirmed.", body_style))
 
-    # Scope summary
-    story.append(Paragraph("Scope", heading_style))
+    # Evidence-based Scope, Deliverables Checklist, Timeline, Responsibilities, Acceptance Criteria
     scope = brief.scope if isinstance(brief.scope, dict) else {}
     for key, label in [
-        ("included", "Included"),
-        ("excluded", "Excluded"),
+        ("confirmed_requirements", "Confirmed Requirements"),
+        ("unclear_requirements", "Unclear Requirements"),
+        ("missing_decisions", "Missing Decisions"),
+        ("acceptance_criteria", "Acceptance Criteria"),
+        ("included", "Scope — Included"),
+        ("excluded", "Scope — Excluded"),
         ("open_questions", "Open Questions / Unresolved"),
     ]:
         vals = scope.get(key)
         if isinstance(vals, list) and vals:
-            story.append(Paragraph(f"<b>{label}:</b>", body_style))
+            story.append(Paragraph(label, heading_style))
             story.append(
                 ListFlowable(
                     [ListItem(Paragraph(escape(str(v)), body_style), leftIndent=12) for v in vals],
                     bulletType="bullet",
                 )
             )
+
+    deliverables = scope.get("deliverables")
+    if isinstance(deliverables, list) and deliverables:
+        story.append(Paragraph("Deliverables Checklist", heading_style))
+        del_items = []
+        for d in deliverables:
+            if isinstance(d, dict):
+                mark = "[x]" if d.get("completed") else "[ ]"
+                status_tag = "Confirmed" if d.get("confirmed") else "To be confirmed"
+                del_items.append(
+                    ListItem(
+                        Paragraph(escape(f"{mark} {d.get('title', 'Deliverable')} ({status_tag})"), body_style),
+                        leftIndent=12,
+                    )
+                )
+            else:
+                del_items.append(ListItem(Paragraph(escape(f"[ ] {d}"), body_style), leftIndent=12))
+        story.append(ListFlowable(del_items, bulletType="bullet", start="•"))
+
+    story.append(Paragraph("Timeline", heading_style))
+    story.append(Paragraph(escape(str(scope.get("timeline") or "To be confirmed")), body_style))
+
+    story.append(Paragraph("Responsibilities", heading_style))
+    story.append(Paragraph(escape(str(scope.get("responsibilities") or "To be confirmed")), body_style))
+
+    clar_qs = scope.get("clarification_questions")
+    if isinstance(clar_qs, list) and clar_qs:
+        story.append(Paragraph("Client Clarification Questions", heading_style))
+        q_items = []
+        for q in clar_qs:
+            if isinstance(q, dict):
+                pr = str(q.get("priority", "medium")).upper()
+                q_items.append(
+                    ListItem(
+                        Paragraph(escape(f"[{pr}] {q.get('question_text', '')}"), body_style),
+                        leftIndent=12,
+                    )
+                )
+            else:
+                q_items.append(ListItem(Paragraph(escape(str(q)), body_style), leftIndent=12))
+        story.append(ListFlowable(q_items, bulletType="bullet", start="•"))
+
     story.append(Spacer(1, 0.25 * inch))
     story.append(
         Paragraph(

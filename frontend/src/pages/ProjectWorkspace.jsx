@@ -23,6 +23,24 @@ import {
   X,
   Upload,
   Image as ImageIcon,
+  Palette,
+  Layout,
+  Zap,
+  ShieldCheck,
+  Eye,
+  Globe,
+  Layers,
+  Mic,
+  Plug,
+  Github,
+  Server,
+  Triangle,
+  HardDrive,
+  Figma,
+  Paperclip,
+  Copy,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { api } from '../services/api';
 import DevBriefLogo, { DevBriefBotAvatar } from '../components/DevBriefLogo';
@@ -39,6 +57,131 @@ const CATEGORIES = [
   'SaaS Landing Page',
   'Other Website',
 ];
+
+function getQuickAnswerOptions(questionText = '') {
+  const t = questionText.toLowerCase();
+  if (/payment|pay online|checkout|stripe|razorpay/.test(t)) {
+    return ['Yes, online payments', 'Pay in person / later', 'Not sure yet'];
+  }
+  if (/login|account|sign ?in|register|profile/.test(t)) {
+    return ['Yes, user accounts', 'No login needed', 'Only for admin'];
+  }
+  if (/mobile|phone|tablet|responsive|device/.test(t)) {
+    return ['Mobile & Desktop', 'Mainly mobile', 'Mainly desktop'];
+  }
+  if (/color|theme|style|design|look|modern|minimal/.test(t)) {
+    return ['Clean & minimal', 'Warm & welcoming', 'Modern & bold'];
+  }
+  if (/language|multilingual/.test(t)) {
+    return ['English only', 'Multiple languages'];
+  }
+  if (/admin|dashboard|manage|edit content/.test(t)) {
+    return ['Yes, simple admin panel', 'No, I will ask to update', 'Not sure yet'];
+  }
+  if (/book|reserv|appointment|schedule/.test(t)) {
+    return ['Yes, online booking', 'Call / contact form only', 'Not sure yet'];
+  }
+  if (/order|deliver|cart|shop|buy/.test(t)) {
+    return ['Yes, online ordering', 'Display only (no ordering)', 'Not sure yet'];
+  }
+  if (/^(do |should |will |would |is |are |can |does |need )/.test(t)) {
+    return ['Yes', 'No', 'Not sure yet'];
+  }
+  return [];
+}
+
+function buildProjectRecommendations({ project, analysis, features, brief, images }) {
+  const category = (project?.category || 'website').toLowerCase();
+  const isRestaurant = /restaurant|cafe|food|dining/.test(category);
+  const isEcom = /e-?commerce|shop|store/.test(category);
+  const isPortfolio = /portfolio|personal/.test(category);
+  const isClinic = /clinic|health|medical/.test(category);
+  const isEdu = /edu|lms|course|school/.test(category);
+
+  const defaultPages = isRestaurant
+    ? ['Home & Hero', 'Menu', 'Table Reservations', 'About Us', 'Contact & Hours']
+    : isEcom
+    ? ['Home & Featured', 'Product Catalog', 'Product Details', 'Cart & Checkout', 'Support & FAQ']
+    : isPortfolio
+    ? ['Home & Intro', 'Featured Projects', 'About & Skills', 'Case Studies', 'Contact']
+    : isClinic
+    ? ['Home', 'Services & Specialties', 'Doctors', 'Appointment Booking', 'Contact & Location']
+    : isEdu
+    ? ['Home', 'Course Catalog', 'Course Details', 'Instructors', 'Enroll & Contact']
+    : ['Home', 'Features', 'About', 'Pricing / Plans', 'Contact'];
+
+  const suggestedPages = (brief?.website_pages?.length ? brief.website_pages : defaultPages).slice(0, 6);
+  const missingItems = (analysis?.missing || []).map((m) => m.description).slice(0, 3);
+  const uiNotes = brief?.ui_ux_requirements?.slice(0, 3) || [];
+
+  const groups = [
+    {
+      id: 'ux',
+      title: 'UI/UX Improvements',
+      icon: Palette,
+      badge: 'Design',
+      items: uiNotes.length
+        ? uiNotes
+        : [
+            `Use a cohesive color palette and clear visual hierarchy tailored to a ${project?.category || 'modern website'}${images?.length ? ' aligned with your uploaded reference images' : ''}.`,
+            'Add a clear call-to-action above the fold and consistent spacing across all sections.',
+            'Design mobile-first cards, forms, and navigation for effortless thumb browsing.',
+          ],
+    },
+    {
+      id: 'pages',
+      title: 'Suggested Pages & Sections',
+      icon: Layout,
+      badge: 'Structure',
+      items: suggestedPages,
+    },
+    {
+      id: 'functional',
+      title: 'Functional Enhancements',
+      icon: Layers,
+      badge: 'Functionality',
+      items: missingItems.length
+        ? missingItems
+        : [
+            'Include clear confirmation feedback on forms and interactive actions.',
+            'Add intuitive search or filtering as your content and offerings grow.',
+            'Provide direct contact channels and clear next steps on every key page.',
+          ],
+    },
+    {
+      id: 'performance',
+      title: 'Performance Improvements',
+      icon: Zap,
+      badge: 'Speed',
+      items: [
+        'Compress and lazy-load hero and gallery images in modern WebP format.',
+        'Keep page layouts lightweight with minimal third-party scripts for fast initial load.',
+      ],
+    },
+    {
+      id: 'security',
+      title: 'Security Recommendations',
+      icon: ShieldCheck,
+      badge: 'Security',
+      items: [
+        'Serve all pages over HTTPS and validate every form input on both client and server.',
+        'Protect account routes and store any credentials securely in environment variables.',
+      ],
+    },
+    {
+      id: 'accessibility',
+      title: 'Accessibility Improvements',
+      icon: Eye,
+      badge: 'A11y',
+      items: [
+        'Maintain strong text-to-background contrast, readable font sizes, and full keyboard focus states.',
+        'Add descriptive alt text to all images and clear labels for every form control.',
+      ],
+    },
+  ];
+
+  return { featureCards: features || [], groups };
+}
 
 const LIST_FIELDS = [
   ['objectives', 'Objectives'],
@@ -83,6 +226,8 @@ export default function ProjectWorkspace() {
   const [syncStatus, setSyncStatus] = useState(null);
   const [images, setImages] = useState([]);
   const [imageUrls, setImageUrls] = useState({});
+  const [connectors, setConnectors] = useState([]);
+  const [activeConnector, setActiveConnector] = useState(null);
   const [videoConfigured, setVideoConfigured] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -94,12 +239,23 @@ export default function ProjectWorkspace() {
   const [newReqText, setNewReqText] = useState('');
   const [answerDrafts, setAnswerDrafts] = useState({});
   const [editingReq, setEditingReq] = useState(null);
+  const [reanalyzingOpen, setReanalyzingOpen] = useState(false);
+  const [reanalyzeText, setReanalyzeText] = useState('');
+  const [reanalysisDiff, setReanalysisDiff] = useState(null);
+  const [editingQuestion, setEditingQuestion] = useState(null);
+  const [clientMsgText, setClientMsgText] = useState('');
+  const [newDeliverable, setNewDeliverable] = useState('');
+  const [newQuestionText, setNewQuestionText] = useState('');
+  const [highlightedEvidence, setHighlightedEvidence] = useState('');
+  const [newScopeChange, setNewScopeChange] = useState('');
+  const [scopeReportText, setScopeReportText] = useState('');
 
-  // Screen 2 split-screen states (AI Chatbox + Live Editable Docs)
+  // Screen 2 states (Recommendations + Live Editable Docs + Reference Files + Integrations)
   const [docMessages, setDocMessages] = useState(() => loadDocChat(id));
   const [docChatInput, setDocChatInput] = useState('');
   const [changedSections, setChangedSections] = useState([]);
   const [briefDraft, setBriefDraft] = useState(null);
+  const [docEditMode, setDocEditMode] = useState(false);
   const docChatEndRef = useRef(null);
 
   // Screen 3 states
@@ -107,6 +263,7 @@ export default function ProjectWorkspace() {
   const [chatOpen, setChatOpen] = useState(false);
   const [buildStep, setBuildStep] = useState('');
   const [websitePreviewHtml, setWebsitePreviewHtml] = useState('');
+  const [websiteJustGenerated, setWebsiteJustGenerated] = useState(false);
 
   // Project rename / category modal
   const [editingMeta, setEditingMeta] = useState(false);
@@ -143,7 +300,7 @@ export default function ProjectWorkspace() {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const [projData, analysisData, qData, fData, syncData, imgsData, healthData] = await Promise.all([
+      const [projData, analysisData, qData, fData, syncData, imgsData, healthData, connData] = await Promise.all([
         api.getProject(id),
         api.getAnalysis(id),
         api.getQuestions(id),
@@ -151,6 +308,7 @@ export default function ProjectWorkspace() {
         api.getSyncStatus(id).catch(() => null),
         api.listProjectImages(id).catch(() => []),
         api.health().catch(() => null),
+        api.workspaceConnectors().catch(() => []),
       ]);
       setProject(projData);
       setAnalysis(analysisData);
@@ -158,6 +316,7 @@ export default function ProjectWorkspace() {
       setFeatures(fData);
       setSyncStatus(syncData);
       setImages(imgsData || []);
+      setConnectors(Array.isArray(connData) ? connData : []);
       setVideoConfigured(Boolean(healthData?.video_generation_configured));
 
       // Load authenticated thumbnail blobs safely
@@ -269,9 +428,159 @@ export default function ProjectWorkspace() {
     runAction('analyze', async () => {
       const res = await api.analyze(id);
       setAnalysis(res);
+      setReanalysisDiff(res.reanalysis_diff || null);
       await loadAll({ silent: true });
       flash('AI analysis completed and saved.');
     });
+
+  const handleReanalyze = (e) => {
+    e.preventDefault();
+    if (!reanalyzeText.trim() || reanalyzeText.trim().length < 10) return;
+    runAction('reanalyze', async () => {
+      const res = await api.reanalyze(id, reanalyzeText.trim());
+      setAnalysis(res);
+      setReanalysisDiff(res.reanalysis_diff || null);
+      setReanalyzingOpen(false);
+      await loadAll({ silent: true });
+      flash('Updated request archived & re-analyzed. Review the changes below.');
+    });
+  };
+
+  const handleSaveQuestionEdit = (e) => {
+    e.preventDefault();
+    if (!editingQuestion || editingQuestion.text.trim().length < 5) return;
+    runAction('editQ', async () => {
+      await api.updateQuestion(id, editingQuestion.id, editingQuestion.text.trim());
+      setEditingQuestion(null);
+      await loadAll({ silent: true });
+      flash('Clarification question updated.');
+    });
+  };
+
+  const handleAddQuestion = (e) => {
+    e.preventDefault();
+    if (newQuestionText.trim().length < 5) return;
+    runAction('addQ', async () => {
+      await api.addQuestion(id, { question_text: newQuestionText.trim(), category: 'missing' });
+      setNewQuestionText('');
+      await loadAll({ silent: true });
+      flash('Custom clarification question added.');
+    });
+  };
+
+  const handleDeleteQuestion = (qid) => {
+    runAction(`delQ_${qid}`, async () => {
+      await api.deleteQuestion(id, qid);
+      await loadAll({ silent: true });
+      flash('Clarification question removed.');
+    });
+  };
+
+  const handleAddScopeChange = (e) => {
+    e.preventDefault();
+    const text = newScopeChange.trim();
+    if (!text || !briefDraft) return;
+    const prev = Array.isArray(briefDraft.scope?.scope_changes) ? briefDraft.scope.scope_changes : [];
+    const next = [
+      ...prev,
+      {
+        id: `sc_${Date.now()}`,
+        request: text,
+        status: 'unapproved',
+        created_at: new Date().toISOString(),
+      },
+    ];
+    setBriefDraft((b) => ({ ...b, scope: { ...(b.scope || {}), scope_changes: next } }));
+    setNewScopeChange('');
+    flash('Added scope change request (unapproved until client confirms). Click Save Changes to persist.');
+  };
+
+  const handleCopyFullBrief = () => {
+    if (!briefDraft) return;
+    const sections = [
+      `# ${briefDraft.title}`,
+      ``,
+      `## Overview\n${briefDraft.overview || 'To be confirmed'}`,
+      ``,
+      `## Problem Statement\n${briefDraft.problem_statement || 'To be confirmed'}`,
+      ...LIST_FIELDS.map(
+        ([k, label]) => `## ${label}\n${(briefDraft[k] || []).length ? briefDraft[k].map((x) => `- ${x}`).join('\n') : '- To be confirmed'}`
+      ),
+      `## Timeline\n${briefDraft.scope?.timeline || 'To be confirmed'}`,
+      `## Responsibilities\n${briefDraft.scope?.responsibilities || 'To be confirmed'}`,
+    ];
+    copyToClipboard(sections.join('\n\n'), 'complete brief');
+  };
+
+  const copyToClipboard = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash(`Copied ${label}.`);
+    } catch {
+      flash('Copy ready — select and copy the text manually.');
+    }
+  };
+
+  const buildClarificationMessage = (qsList) => {
+    const groups = { high: [], medium: [], low: [] };
+    qsList.forEach((q) => {
+      const p = (q.priority || 'medium').toLowerCase();
+      (groups[p] || groups.medium).push(q.question_text);
+    });
+    const lines = [
+      `Hi,`,
+      ``,
+      `Thank you for sharing your request for "${project?.title || 'your website'}". To make sure we build exactly what you need without making assumptions, could you please confirm the following details?`,
+      ``,
+    ];
+    for (const [key, label] of [
+      ['high', 'High Priority'],
+      ['medium', 'Medium Priority'],
+      ['low', 'Low Priority'],
+    ]) {
+      if (groups[key].length > 0) {
+        lines.push(`${label}:`);
+        groups[key].forEach((qt, idx) => lines.push(`${idx + 1}. ${qt}`));
+        lines.push('');
+      }
+    }
+    lines.push('Once confirmed, we will finalize the project brief and timeline. Thank you!');
+    return lines.join('\n');
+  };
+
+  const updateDeliverablesList = (nextDeliverables) => {
+    setBriefDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        scope: { ...(prev.scope || {}), deliverables: nextDeliverables },
+      };
+    });
+  };
+
+  const handleAddDeliverable = (e) => {
+    e.preventDefault();
+    const titleText = newDeliverable.trim();
+    if (!titleText || !briefDraft) return;
+    const current = Array.isArray(briefDraft.scope?.deliverables) ? briefDraft.scope.deliverables : [];
+    updateDeliverablesList([
+      ...current,
+      { id: `del_${Date.now()}`, title: titleText, completed: false, confirmed: false },
+    ]);
+    setNewDeliverable('');
+  };
+
+  const handleExportChecklist = () => {
+    const list = Array.isArray(briefDraft?.scope?.deliverables) ? briefDraft.scope.deliverables : [];
+    const lines = [
+      `# Deliverables Checklist — ${project?.title || 'Project'}`,
+      ``,
+      ...list.map((d) => `- [${d.completed ? 'x' : ' '}] ${d.title} (${d.confirmed ? 'Confirmed' : 'To be confirmed'})`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    triggerBlobDownload(blob, `${(project?.title || 'project').replace(/\s+/g, '_')}_deliverables.md`);
+    flash('Deliverables checklist exported (.md).');
+  };
 
   const handleUploadMoreImages = (e) => {
     const files = e.target.files;
@@ -279,17 +588,29 @@ export default function ProjectWorkspace() {
     runAction('uploadImgs', async () => {
       await api.uploadProjectImages(id, files);
       await loadAll({ silent: true });
-      flash('Reference image(s) uploaded and analyzed.');
+      flash('Reference file(s) uploaded.');
+    });
+    e.target.value = '';
+  };
+
+  const handleReplaceReferenceFile = (imgId, e) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    runAction(`repImg_${imgId}`, async () => {
+      await api.deleteProjectImage(id, imgId);
+      await api.uploadProjectImages(id, files);
+      await loadAll({ silent: true });
+      flash('Reference file replaced.');
     });
     e.target.value = '';
   };
 
   const handleDeleteImage = (imgId) => {
-    if (!window.confirm('Remove this reference image?')) return;
+    if (!window.confirm('Remove this reference file?')) return;
     runAction(`delImg_${imgId}`, async () => {
       await api.deleteProjectImage(id, imgId);
       await loadAll({ silent: true });
-      flash('Reference image removed.');
+      flash('Reference file removed.');
     });
   };
 
@@ -314,45 +635,28 @@ export default function ProjectWorkspace() {
       setTab('screen2');
     });
 
-  // --- Screen 2 Handlers (AI Chatbox + Live Editable Docs) ---
-  const sendDocChat = async (textOverride) => {
-    const text = (textOverride ?? docChatInput).trim();
-    if (!text || busy === 'docChat') return;
-
-    const userMsg = {
-      id: `u_${Date.now()}`,
-      role: 'user',
-      content: text,
-      createdAt: new Date().toISOString(),
-    };
-    const nextMsgs = [...docMessages, userMsg];
-    setDocMessages(nextMsgs);
-    setDocChatInput('');
-
-    await runAction('docChat', async () => {
-      const res = await api.chatUpdateBrief(id, {
-        message: text,
-        history: nextMsgs.slice(-10, -1).map((m) => ({ role: m.role, content: m.content })),
-        current_brief: briefDraft || null,
-      });
-      setBrief(res.brief);
-      setBriefDraft(res.brief);
-      setChangedSections(res.changed_sections || []);
+  // --- Screen 2 Handlers (Recommendations + Live Editable Docs) ---
+  const handleGenerateBrief = () =>
+    runAction('genBrief', async () => {
+      const b = await api.generateBrief(id);
+      setBrief(b);
+      setBriefDraft(b);
+      setChangedSections([]);
       const d = await api.getDemo(id).catch(() => null);
       setDemo(d);
-      setDocMessages((prev) => [
-        ...prev,
-        {
-          id: `a_${Date.now()}`,
-          role: 'assistant',
-          content: res.reply,
-          changed_sections: res.changed_sections || [],
-          version: res.brief.version_number,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
       await loadAll({ silent: true });
-      flash(`Documentation updated to v${res.brief.version_number} via AI Chatbox.`);
+      flash(`Generated Project Documentation v${b.version_number}.`);
+    });
+
+  const handleOpenWebsitePreview = () => {
+    if (!brief) {
+      setError('Generate documentation first to preview your website.');
+      return;
+    }
+    runAction('previewSite', async () => {
+      const htmlBlob = await api.downloadWebsiteHtml(id);
+      const htmlText = await htmlBlob.text();
+      setWebsitePreviewHtml(htmlText);
     });
   };
 
@@ -374,12 +678,18 @@ export default function ProjectWorkspace() {
       });
       setBrief(b);
       setBriefDraft(b);
+      setDocEditMode(false);
       setChangedSections([]);
       const d = await api.getDemo(id).catch(() => null);
       setDemo(d);
       await loadAll({ silent: true });
-      flash(`Saved manual edits as v${b.version_number}.`);
+      flash(`Saved changes as v${b.version_number}.`);
     });
+  };
+
+  const handleCancelEditBrief = () => {
+    setBriefDraft(brief);
+    setDocEditMode(false);
   };
 
   const triggerBlobDownload = (blob, filename) => {
@@ -409,28 +719,53 @@ export default function ProjectWorkspace() {
       flash('Editable DOCX documentation downloaded.');
     });
 
-  // --- Screen 3 Handlers (Demo Walkthrough + Create Website + Chat-Based Recommendations) ---
+  // --- Screen 3 Handlers (Single Demo Video + Create Website + Multi-Format Downloads) ---
+  const handleDownloadWebsiteFormat = (fmt) =>
+    runAction(`dl_${fmt}`, async () => {
+      if (fmt === 'pdf') {
+        await handleDownloadPdf();
+        return;
+      }
+      const blob = await api.downloadWebsiteFormat(id, fmt);
+      const base = (project?.title || 'devbrief').replace(/\s+/g, '_');
+      const ext = fmt === 'js' ? 'script.js' : fmt === 'css' ? 'styles.css' : fmt === 'html' ? 'index.html' : `website_v${brief?.version_number || 1}.zip`;
+      triggerBlobDownload(blob, `${base}_${ext}`);
+      flash(`Downloaded ${fmt.toUpperCase()} website file.`);
+    });
+
   const handleApproveAndCreateWebsite = () =>
     runAction('createSite', async () => {
+      setWebsiteJustGenerated(false);
       setBuildStep('Approving specification & preparing website…');
       if (!project.is_approved) {
-        await api.approveDemo(id, 'Approved from Demo Walkthrough Player.');
+        await api.approveDemo(id, 'Approved and created website from Screen 3.');
       }
-      setBuildStep('Generating responsive starter website…');
+      setBuildStep('Generating responsive website bundle (ZIP, HTML, CSS, JS)…');
       const htmlBlob = await api.downloadWebsiteHtml(id);
       const htmlText = await htmlBlob.text();
       setWebsitePreviewHtml(htmlText);
-      const base = (project?.title || 'devbrief').replace(/\s+/g, '_');
-      triggerBlobDownload(htmlBlob, `${base}_website_v${brief?.version_number || 1}.html`);
-      setBuildStep('Website generated and ready to preview!');
+      setWebsiteJustGenerated(true);
+      setBuildStep('');
       await loadAll({ silent: true });
-      flash('Demo approved and starter website generated!');
+      flash('Your Website Is Ready! Preview or download in any format.');
     });
 
   const handleAskAiToAddFeature = (feat) => {
-    const prompt = `Please add the feature "${feat.name}" (${feat.description}) into our project documentation (Functional Requirements, Website Pages, Technical Requirements, and Scope).`;
+    setBriefDraft((prev) => {
+      if (!prev) return prev;
+      const line = `${feat.name}: ${feat.description}`;
+      const existing = prev.functional_requirements || [];
+      if (existing.some((x) => x.toLowerCase().includes(feat.name.toLowerCase()))) {
+        return prev;
+      }
+      return { ...prev, functional_requirements: [...existing, line] };
+    });
     setTab('screen2');
-    sendDocChat(prompt);
+    flash(
+      briefDraft
+        ? `Added "${feat.name}" to your documentation draft — click Save Document to persist.`
+        : `Switched to Recommendations & Docs. Generate initial documentation to include "${feat.name}".`
+    );
   };
 
   const handleRecommendMore = (e) => {
@@ -583,9 +918,9 @@ export default function ProjectWorkspace() {
           <div className="flex flex-wrap items-center gap-2">
             <nav className="flex items-center gap-1 rounded-xl border border-[#DFE6DD] bg-[#EEF2EB] p-1">
               {[
-                { id: 'screen1', label: '1. Requirements', icon: ClipboardList, alert: false },
-                { id: 'screen2', label: '2. AI Chat & Docs', icon: MessageSquare, alert: Boolean(syncStatus?.features_affected) },
-                { id: 'screen3', label: '3. Demo & Features', icon: PlayCircle, alert: Boolean(syncStatus?.brief_outdated || syncStatus?.demo_outdated) },
+                { id: 'screen1', label: '1. Requirements & AI Analysis', icon: ClipboardList, alert: false },
+                { id: 'screen2', label: '2. Recommendations & Documentation', icon: Sparkles, alert: Boolean(syncStatus?.features_affected) },
+                { id: 'screen3', label: '3. Demo & Create Website', icon: PlayCircle, alert: Boolean(syncStatus?.brief_outdated || syncStatus?.demo_outdated) },
               ].map((t) => {
                 const Icon = t.icon;
                 return (
@@ -609,7 +944,7 @@ export default function ProjectWorkspace() {
               onClick={() => setChatOpen(true)}
               className="db-btn-secondary px-3 py-1.5 text-xs"
             >
-              <Sparkles className="h-3.5 w-3.5" /> Quick Chat
+              <Mic className="h-3.5 w-3.5 text-[#789B82]" /> AI Assistant
             </button>
           </div>
         </div>
@@ -635,27 +970,177 @@ export default function ProjectWorkspace() {
             <div className="space-y-6 lg:col-span-3">
               <section className="db-surface rounded-2xl p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#789B82]">
-                      Original Project Description (Immutable)
+                      Original Project Request (Preserved in History)
                     </p>
                     <p className="mt-2 text-sm leading-relaxed text-[#26332C]">
-                      {project.original_description}
+                      {(() => {
+                        const src = project.original_description || '';
+                        const needle = (highlightedEvidence || '').trim();
+                        if (!needle || needle === 'Not specified in the original request.') return src;
+                        const idx = src.toLowerCase().indexOf(needle.toLowerCase());
+                        if (idx === -1) return src;
+                        return (
+                          <>
+                            {src.slice(0, idx)}
+                            <mark className="rounded bg-amber-200 px-1 text-[#26332C]">
+                              {src.slice(idx, idx + needle.length)}
+                            </mark>
+                            {src.slice(idx + needle.length)}
+                          </>
+                        );
+                      })()}
                     </p>
-                  </div>
-                  <button
-                    onClick={handleAnalyze}
-                    disabled={Boolean(busy)}
-                    className="db-btn-primary shrink-0 px-4 py-2.5 text-sm shadow-glow"
-                  >
-                    {busy === 'analyze' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" />
+                    {highlightedEvidence && (
+                      <button
+                        type="button"
+                        onClick={() => setHighlightedEvidence('')}
+                        className="mt-1.5 text-[11px] font-semibold text-[#285943] hover:underline"
+                      >
+                        Clear highlight
+                      </button>
                     )}
-                    Run AI Analysis
-                  </button>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReanalyzeText(project.original_description || '');
+                        setReanalyzingOpen((v) => !v);
+                      }}
+                      className="db-btn-secondary px-3 py-2 text-xs"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Update &amp; Re-analyze
+                    </button>
+                    <button
+                      onClick={handleAnalyze}
+                      disabled={Boolean(busy)}
+                      className="db-btn-primary px-4 py-2 text-sm shadow-glow"
+                    >
+                      {busy === 'analyze' ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-4 w-4" />
+                      )}
+                      Run AI Analysis
+                    </button>
+                  </div>
                 </div>
+
+                {reanalyzingOpen && (
+                  <form onSubmit={handleReanalyze} className="mt-4 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB]/60 p-4 space-y-2.5">
+                    <label className="block text-xs font-bold text-[#285943]">
+                      Update Request &amp; Re-analyze (previous text is archived in Revision History)
+                    </label>
+                    <textarea
+                      required
+                      minLength={10}
+                      rows={3}
+                      value={reanalyzeText}
+                      onChange={(e) => setReanalyzeText(e.target.value)}
+                      className="db-input w-full px-3 py-2 text-sm"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setReanalyzingOpen(false)} className="rounded-lg border border-[#DFE6DD] bg-white px-3 py-1.5 text-xs">
+                        Cancel
+                      </button>
+                      <button type="submit" disabled={busy === 'reanalyze'} className="db-btn-primary px-4 py-1.5 text-xs">
+                        {busy === 'reanalyze' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Re-analyze Request
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {reanalysisDiff && (
+                  <div className="mt-4 grid gap-2 rounded-xl border border-[#A8BFA8] bg-[#F6F5EF] p-3.5 text-xs sm:grid-cols-2">
+                    <div>
+                      <p className="font-bold text-[#285943]">Newly Identified ({reanalysisDiff.newly_identified?.length || 0})</p>
+                      <p className="mt-0.5 text-[#68766C]">{reanalysisDiff.newly_identified?.join('; ') || 'None'}</p>
+                    </div>
+                    <div>
+                      <p className="font-bold text-amber-800">Modified ({reanalysisDiff.modified?.length || 0})</p>
+                      <p className="mt-0.5 text-[#68766C]">{reanalysisDiff.modified?.join('; ') || 'None'}</p>
+                    </div>
+                    <div>
+                      <p className="font-bold text-[#285943]">Previously Confirmed ({reanalysisDiff.previously_confirmed?.length || 0})</p>
+                      <p className="mt-0.5 text-[#68766C]">{reanalysisDiff.previously_confirmed?.join('; ') || 'None'}</p>
+                    </div>
+                    <div>
+                      <p className="font-bold text-rose-800">Newly Missing / Unclear ({reanalysisDiff.newly_missing_or_unclear?.length || 0})</p>
+                      <p className="mt-0.5 text-[#68766C]">{reanalysisDiff.newly_missing_or_unclear?.join('; ') || 'None'}</p>
+                    </div>
+                  </div>
+                )}
+
+                {analysis?.vague_terms?.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-3.5">
+                    <p className="text-xs font-bold text-amber-900">
+                      Vague Terminology Detected ({analysis.vague_terms.length})
+                    </p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {analysis.vague_terms.map((vt) => (
+                        <div key={vt.term} className="rounded-lg border border-amber-200 bg-white p-2.5 text-[11px]">
+                          <p className="font-bold text-amber-900">
+                            &ldquo;{vt.term}&rdquo; <span className="font-normal text-[#68766C]">— Unclear</span>
+                          </p>
+                          <p className="mt-0.5 text-[#26332C]">Phrase: &ldquo;{vt.original_phrase}&rdquo;</p>
+                          <p className="mt-0.5 text-[#68766C]">{vt.reason}</p>
+                          <p className="mt-1 font-medium text-[#285943]">Ask: {vt.suggested_question}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {analysis?.quality_report && (
+                  <div className="mt-4 rounded-xl border border-[#DFE6DD] bg-[#F6F5EF] p-3.5">
+                    <p className="text-xs font-bold text-[#26332C]">Analysis Quality Report</p>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                      <div className="rounded-lg bg-white p-2 border border-[#DFE6DD]">
+                        <span className="text-[#68766C]">Total</span>
+                        <p className="text-sm font-bold text-[#26332C]">{analysis.quality_report.total_requirements}</p>
+                      </div>
+                      <div className="rounded-lg bg-[#EEF2EB] p-2 border border-[#A8BFA8]">
+                        <span className="text-[#285943]">Evidence Coverage</span>
+                        <p className="text-sm font-bold text-[#285943]">{analysis.quality_report.evidence_coverage_pct}%</p>
+                      </div>
+                      <div className="rounded-lg bg-amber-50 p-2 border border-amber-200">
+                        <span className="text-amber-800">Needs Review</span>
+                        <p className="text-sm font-bold text-amber-800">{analysis.quality_report.needs_human_confirmation}</p>
+                      </div>
+                      <div className="rounded-lg bg-rose-50 p-2 border border-rose-200">
+                        <span className="text-rose-800">Critical Questions</span>
+                        <p className="text-sm font-bold text-rose-800">{analysis.quality_report.unresolved_critical_questions}</p>
+                      </div>
+                    </div>
+                    <p className="mt-1.5 text-[10px] text-[#68766C]">{analysis.quality_report.note}</p>
+                  </div>
+                )}
+
+                {analysis?.gap_analysis?.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-[#DFE6DD] bg-white p-3.5">
+                    <p className="text-xs font-bold text-[#26332C]">
+                      Requirement Gap Analysis ({analysis.gap_analysis.length} missing decision{analysis.gap_analysis.length === 1 ? '' : 's'})
+                    </p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {analysis.gap_analysis.slice(0, 6).map((gap) => (
+                        <div key={gap.area} className="rounded-lg border border-[#DFE6DD] bg-[#F6F5EF]/60 p-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#26332C]">{gap.area}</span>
+                            <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${gap.priority === 'high' ? 'bg-rose-50 text-rose-800 border border-rose-200' : gap.priority === 'low' ? 'bg-[#EEF2EB] text-[#285943]' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
+                              {gap.priority}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[#26332C]">{gap.missing_information}</p>
+                          <p className="mt-0.5 text-[#68766C]">{gap.why_it_matters}</p>
+                          <p className="mt-1 font-medium text-[#285943]">Ask: {gap.suggested_question}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {analysis?.intent && (
                   <div className="mt-4 rounded-xl border border-[#DFE6DD] bg-[#EEF2EB] p-3.5 text-sm text-[#26332C]">
@@ -732,13 +1217,12 @@ export default function ProjectWorkspace() {
                 </div>
               </section>
 
-              {/* Four requirement groups */}
+              {/* Requirement groups + Clarification Questions */}
               <div className="grid gap-4 sm:grid-cols-2">
                 {[
-                  { key: 'confirmed', label: 'Confirmed', tone: 'border-[#A8BFA8] bg-[#EEF2EB]/70', badge: 'text-[#285943]' },
-                  { key: 'missing', label: 'Missing', tone: 'border-amber-200 bg-amber-50/60', badge: 'text-amber-800' },
-                  { key: 'unclear', label: 'Unclear', tone: 'border-[#DFE6DD] bg-white', badge: 'text-[#26332C]' },
-                  { key: 'conflicting', label: 'Conflicting', tone: 'border-rose-200 bg-rose-50/50', badge: 'text-rose-800' },
+                  { key: 'confirmed', label: 'Confirmed', tone: 'border-[#A8BFA8] bg-[#EEF2EB]/80', badge: 'text-[#285943]' },
+                  { key: 'unclear', label: 'Unclear', tone: 'border-amber-300 bg-amber-50/70', badge: 'text-amber-800' },
+                  { key: 'missing', label: 'Missing', tone: 'border-rose-300 bg-rose-50/60', badge: 'text-rose-800' },
                 ].map((grp) => {
                   const items = analysis?.[grp.key] || [];
                   return (
@@ -770,7 +1254,6 @@ export default function ProjectWorkspace() {
                                       <option value="confirmed">confirmed</option>
                                       <option value="missing">missing</option>
                                       <option value="unclear">unclear</option>
-                                      <option value="conflicting">conflicting</option>
                                     </select>
                                     <div className="flex gap-1.5">
                                       <button type="button" onClick={() => setEditingReq(null)} className="rounded border border-[#DFE6DD] px-2 py-1 text-[11px]">
@@ -785,6 +1268,22 @@ export default function ProjectWorkspace() {
                               ) : (
                                 <>
                                   <p>{r.description}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setHighlightedEvidence(r.evidence_phrase || '')}
+                                    className="mt-1 block w-full rounded bg-[#F6F5EF] px-2 py-1 text-left text-[10px] text-[#68766C] hover:bg-[#EEF2EB]"
+                                    title="Click to highlight phrase in source request"
+                                  >
+                                    <strong className="text-[#26332C]">Evidence:</strong>{' '}
+                                    {r.status === 'missing'
+                                      ? 'Not specified in the original request.'
+                                      : r.evidence_phrase || 'Not specified in the original request.'}
+                                  </button>
+                                  {r.status === 'unclear' && r.clarification_needed && (
+                                    <p className="mt-1 text-[10px] text-amber-800">
+                                      <strong>Clarify:</strong> {r.clarification_needed}
+                                    </p>
+                                  )}
                                   <div className="mt-1.5 flex items-center justify-between">
                                     <span className="text-[10px] font-semibold uppercase text-[#68766C]">
                                       {r.requirement_type}
@@ -817,58 +1316,224 @@ export default function ProjectWorkspace() {
                     </div>
                   );
                 })}
+
+                {/* Simple Clarification Questions (replaces Conflicting Requirements) */}
+                <section className="rounded-2xl border border-[#A8BFA8] bg-[#EEF2EB]/55 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#285943]">
+                      Clarification Questions ({openQuestions.length})
+                    </h3>
+                    {openQuestions.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyToClipboard(
+                              openQuestions.map((q, i) => `${i + 1}. [${(q.priority || 'medium').toUpperCase()}] ${q.question_text}`).join('\n'),
+                              'all questions'
+                            )
+                          }
+                          className="rounded-lg border border-[#DFE6DD] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]"
+                        >
+                          <Copy className="mr-1 inline h-2.5 w-2.5" /> Copy All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClientMsgText(buildClarificationMessage(openQuestions))}
+                          className="rounded-lg border border-[#DFE6DD] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]"
+                        >
+                          Draft Message
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {clientMsgText && (
+                    <div className="mt-2.5 rounded-xl border border-[#A8BFA8] bg-white p-2.5 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#285943]">Client Clarification Message</span>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(clientMsgText, 'client message')}
+                            className="font-semibold text-[#285943] hover:underline"
+                          >
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setClientMsgText('')}
+                            className="text-[#68766C] hover:text-[#26332C]"
+                          >
+                            Close
+                          </button>
+                        </div>
+                      </div>
+                      <textarea
+                        rows={5}
+                        value={clientMsgText}
+                        onChange={(e) => setClientMsgText(e.target.value)}
+                        className="db-input mt-1.5 w-full px-2 py-1.5 text-[11px]"
+                      />
+                    </div>
+                  )}
+
+                  {openQuestions.length > 0 ? (
+                    <div className="mt-3 space-y-2.5">
+                      {openQuestions.map((q) => {
+                        const quickOptions = getQuickAnswerOptions(q.question_text);
+                        const draftValue = answerDrafts[q.id] || '';
+                        const pr = (q.priority || 'medium').toLowerCase();
+                        const prClass =
+                          pr === 'high'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : pr === 'low'
+                            ? 'bg-[#EEF2EB] text-[#285943] border-[#DFE6DD]'
+                            : 'bg-amber-50 text-amber-800 border-amber-200';
+                        return (
+                          <div key={q.id} className="rounded-xl border border-[#DFE6DD] bg-white p-3 text-xs shadow-xs">
+                            {editingQuestion?.id === q.id ? (
+                              <form onSubmit={handleSaveQuestionEdit} className="space-y-1.5">
+                                <input
+                                  value={editingQuestion.text}
+                                  onChange={(e) => setEditingQuestion((p) => ({ ...p, text: e.target.value }))}
+                                  className="db-input w-full px-2 py-1 text-xs"
+                                />
+                                <div className="flex justify-end gap-1.5">
+                                  <button type="button" onClick={() => setEditingQuestion(null)} className="rounded border border-[#DFE6DD] px-2 py-0.5 text-[10px]">
+                                    Cancel
+                                  </button>
+                                  <button type="submit" disabled={busy === 'editQ'} className="rounded bg-[#285943] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                    Save
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-medium leading-snug text-[#26332C]">
+                                  {q.question_text}
+                                </p>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <span className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${prClass}`}>
+                                    {pr}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title="Edit question"
+                                    onClick={() => setEditingQuestion({ id: q.id, text: q.question_text })}
+                                    className="rounded p-0.5 text-[#68766C] hover:bg-[#EEF2EB] hover:text-[#285943]"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Copy question"
+                                    onClick={() => copyToClipboard(q.question_text, 'question')}
+                                    className="rounded p-0.5 text-[#68766C] hover:bg-[#EEF2EB] hover:text-[#285943]"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Delete question"
+                                    onClick={() => handleDeleteQuestion(q.id)}
+                                    className="rounded p-0.5 text-[#68766C] hover:bg-rose-50 hover:text-rose-700"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {quickOptions.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {quickOptions.map((opt) => {
+                                  const selected = draftValue === opt;
+                                  return (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      onClick={() =>
+                                        setAnswerDrafts((p) => ({
+                                          ...p,
+                                          [q.id]: opt,
+                                        }))
+                                      }
+                                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                                        selected
+                                          ? 'border-[#285943] bg-[#285943] text-white'
+                                          : 'border-[#DFE6DD] bg-[#F6F5EF] text-[#26332C] hover:border-[#A8BFA8] hover:bg-[#EEF2EB]'
+                                      }`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <input
+                              type="text"
+                              value={draftValue}
+                              onChange={(e) => setAnswerDrafts((p) => ({ ...p, [q.id]: e.target.value }))}
+                              placeholder="Type your answer…"
+                              className="db-input mt-2 w-full px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={handleSaveAnswers}
+                        disabled={busy === 'answers'}
+                        className="db-btn-primary w-full py-2 text-xs"
+                      >
+                        {busy === 'answers' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Save Answers
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#68766C]">
+                      {answeredQuestions.length > 0
+                        ? 'All questions answered — you are ready to continue.'
+                        : 'Click Run AI Analysis above to get simple questions tailored to your website.'}
+                    </p>
+                  )}
+
+                  <form onSubmit={handleAddQuestion} className="mt-3 flex gap-1.5 border-t border-[#DFE6DD] pt-2.5">
+                    <input
+                      value={newQuestionText}
+                      onChange={(e) => setNewQuestionText(e.target.value)}
+                      placeholder="Add a custom question…"
+                      className="db-input flex-1 px-2.5 py-1 text-[11px]"
+                    />
+                    <button type="submit" disabled={busy === 'addQ'} className="rounded-lg bg-white border border-[#DFE6DD] px-2.5 py-1 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]">
+                      Add
+                    </button>
+                  </form>
+
+                  {answeredQuestions.length > 0 && (
+                    <div className="mt-3 border-t border-[#DFE6DD] pt-2.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#68766C]">
+                        Saved Answers
+                      </p>
+                      <div className="mt-2 space-y-1.5">
+                        {answeredQuestions.map((q) => (
+                          <div key={q.id} className="rounded-lg bg-white/85 px-2.5 py-2 text-[11px]">
+                            <p className="font-medium text-[#26332C]">{q.question_text}</p>
+                            <p className="mt-0.5 text-[#285943]">✓ {q.answer_text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
               </div>
 
-              {/* Clarification Questions */}
-              <section className="db-surface rounded-2xl p-6">
-                <h2 className="text-base font-bold text-[#26332C]">
-                  Clarification Questions ({openQuestions.length} Open · {answeredQuestions.length} Answered)
-                </h2>
-                {openQuestions.length > 0 ? (
-                  <div className="mt-4 space-y-3">
-                    {openQuestions.map((q) => (
-                      <div key={q.id} className="rounded-xl border border-[#DFE6DD] bg-[#F6F5EF]/50 p-4">
-                        <p className="text-sm font-medium text-[#26332C]">{q.question_text}</p>
-                        <textarea
-                          rows={2}
-                          value={answerDrafts[q.id] || ''}
-                          onChange={(e) => setAnswerDrafts((p) => ({ ...p, [q.id]: e.target.value }))}
-                          placeholder="Type your answer…"
-                          className="db-input mt-2 w-full px-3 py-2 text-sm"
-                        />
-                      </div>
-                    ))}
-                    <button onClick={handleSaveAnswers} disabled={busy === 'answers'} className="db-btn-primary px-4 py-2 text-sm">
-                      Save Answers
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-2 text-sm text-[#68766C]">No unanswered clarification questions right now.</p>
-                )}
-
-                {answeredQuestions.length > 0 && (
-                  <div className="mt-5 border-t border-[#DFE6DD] pt-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#68766C]">
-                      Answered Questions
-                    </h3>
-                    <div className="mt-3 space-y-2">
-                      {answeredQuestions.map((q) => (
-                        <div key={q.id} className="rounded-xl bg-[#EEF2EB] p-3 text-sm">
-                          <p className="font-medium text-[#26332C]">{q.question_text}</p>
-                          <p className="mt-1 text-[#285943]">✓ {q.answer_text}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-6 flex justify-end border-t border-[#DFE6DD] pt-4">
-                  <button onClick={handleConfirmAndNext} disabled={busy === 'confirm'} className="db-btn-primary px-5 py-2.5 text-sm shadow-glow">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Continue to AI Chat &amp; Editable Docs →
-                  </button>
-                </div>
-              </section>
+              <div className="flex justify-end pt-1">
+                <button onClick={handleConfirmAndNext} disabled={busy === 'confirm'} className="db-btn-primary px-5 py-2.5 text-sm shadow-glow">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Continue to Recommendations &amp; Docs →
+                </button>
+              </div>
             </div>
 
             {/* Revision Sidebar */}
@@ -890,249 +1555,698 @@ export default function ProjectWorkspace() {
           </div>
         )}
 
-        {/* ===================== SCREEN 2: AI Chatbox (Left) + Live Editable Docs (Right) ===================== */}
-        {tab === 'screen2' && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* LEFT: AI Chatbox */}
-            <section className="db-surface flex h-[calc(100vh-140px)] min-h-[560px] flex-col overflow-hidden rounded-2xl lg:col-span-5">
-              <div
-                className="flex items-center justify-between px-4 py-3 text-white"
-                style={{ background: 'linear-gradient(135deg, #285943 0%, #3E725A 100%)' }}
-              >
-                <div className="flex items-center gap-2.5">
-                  <DevBriefBotAvatar size="sm" light />
-                  <div>
-                    <h2 className="text-sm font-bold">AI Documentation Chatbox</h2>
-                    <p className="text-[11px] text-[#EEF2EB]/80">Discuss requirements &amp; update live docs</p>
-                  </div>
-                </div>
-                {docMessages.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!window.confirm('Clear Screen 2 conversation history?')) return;
-                      setDocMessages([]);
-                    }}
-                    className="rounded-lg p-1.5 text-[#EEF2EB]/80 hover:bg-white/15 hover:text-white"
-                    title="Clear chat"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+        {/* ===================== SCREEN 2: Recommendations (Left) + Live Project Documentation (Center) + Reference Files & Integrations (Right) ===================== */}
+        {tab === 'screen2' && (() => {
+          const { featureCards, groups } = buildProjectRecommendations({
+            project,
+            analysis,
+            features,
+            brief: briefDraft || brief,
+            images,
+          });
+          const connectorIcons = {
+            gemini: Sparkles,
+            github: Github,
+            railway: Server,
+            vercel: Triangle,
+            gdrive: HardDrive,
+            figma: Figma,
+          };
+          const fallbackConnectors = [
+            { id: 'gemini', name: 'Gemini AI', description: 'AI requirement analysis & docs', status: 'not_configured', detail: 'Configure GEMINI_API_KEY in backend environment variables.' },
+            { id: 'github', name: 'GitHub', description: 'Source repository sync', status: 'not_configured', detail: 'Connect GitHub OAuth credentials to enable repository sync.' },
+            { id: 'railway', name: 'Railway', description: 'API & MySQL hosting', status: 'not_configured', detail: 'Configure Railway API token to inspect deployments.' },
+            { id: 'vercel', name: 'Vercel', description: 'Frontend deployments', status: 'not_configured', detail: 'Configure Vercel integration token to manage deployments.' },
+            { id: 'gdrive', name: 'Google Drive', description: 'Document storage', status: 'not_configured', detail: 'Configure Google OAuth credentials to sync exported specs.' },
+            { id: 'figma', name: 'Figma', description: 'Design references', status: 'not_configured', detail: 'Configure Figma access token to import design frames.' },
+          ];
+          const displayConnectors = connectors.length > 0 ? connectors : fallbackConnectors;
 
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[#F6F5EF]/60 p-4">
-                {docMessages.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#A8BFA8] bg-white p-4 text-center">
-                    <div className="flex justify-center">
-                      <DevBriefBotAvatar size="lg" />
-                    </div>
-                    <p className="mt-2 text-xs font-semibold text-[#26332C]">
-                      Talk to Gemini AI to build or refine your documentation
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#68766C]">
-                      Every instruction updates the live editor on the right while keeping your manual edits.
-                    </p>
-                    <div className="mt-3 space-y-1.5 text-left">
-                      {DOC_CHAT_PROMPTS.map((prompt) => (
-                        <button
-                          key={prompt}
-                          type="button"
-                          onClick={() => sendDocChat(prompt)}
-                          className="w-full rounded-xl border border-[#DFE6DD] bg-[#F6F5EF] px-3 py-2 text-[11px] text-[#26332C] transition hover:border-[#789B82] hover:bg-[#EEF2EB]"
-                        >
-                          {prompt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  docMessages.map((m) => (
-                    <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-                      <div
-                        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
-                          m.role === 'user'
-                            ? 'bg-[#285943] text-white'
-                            : 'border border-[#DFE6DD] bg-white text-[#26332C]'
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap">{m.content}</p>
-                        {m.version && (
-                          <p className="mt-1.5 text-[10px] font-semibold text-[#285943]">
-                            Updated to Brief v{m.version}
-                            {m.changed_sections?.length ? ` · ${m.changed_sections.join(', ')}` : ''}
-                          </p>
-                        )}
-                        {m.createdAt && (
-                          <p className={`mt-1 text-[9px] ${m.role === 'user' ? 'text-[#EEF2EB]/75' : 'text-[#8A978D]'}`}>
-                            {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </p>
-                        )}
+          return (
+            <div className="space-y-5">
+              <div className="grid gap-5 lg:grid-cols-12">
+                {/* LEFT: Recommendations */}
+                <section className="db-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-3 lg:max-h-[calc(100vh-195px)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFE6DD] bg-[#EEF2EB]/70 px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#285943] text-white">
+                        <Sparkles className="h-3.5 w-3.5" />
+                      </span>
+                      <div>
+                        <h2 className="text-xs font-bold text-[#26332C]">Recommendations</h2>
+                        <p className="text-[10px] text-[#68766C]">AI guidance for your site</p>
                       </div>
                     </div>
-                  ))
-                )}
-                {busy === 'docChat' && (
-                  <div className="inline-flex items-center gap-2 rounded-2xl border border-[#DFE6DD] bg-white px-3.5 py-2 text-xs text-[#68766C]">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#285943]" />
-                    Updating live documentation…
-                  </div>
-                )}
-                <div ref={docChatEndRef} />
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendDocChat();
-                }}
-                className="flex items-center gap-2 border-t border-[#DFE6DD] bg-white p-3"
-              >
-                <input
-                  value={docChatInput}
-                  onChange={(e) => setDocChatInput(e.target.value)}
-                  disabled={busy === 'docChat'}
-                  placeholder="Request features or documentation changes…"
-                  className="db-input flex-1 px-3 py-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={busy === 'docChat' || !docChatInput.trim()}
-                  aria-label="Send chat message"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#285943] text-white hover:bg-[#1F4634] disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              </form>
-            </section>
-
-            {/* RIGHT: Live Editable Documentation Editor */}
-            <section className="db-surface flex h-[calc(100vh-140px)] min-h-[560px] flex-col overflow-hidden rounded-2xl lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFE6DD] bg-[#EEF2EB]/70 px-5 py-3">
-                <div>
-                  <h2 className="text-sm font-bold text-[#26332C]">
-                    Live Project Documentation {brief ? `(v${brief.version_number})` : ''}
-                  </h2>
-                  <p className="text-[11px] text-[#68766C]">
-                    Fully editable even after AI updates — download as DOCX or PDF anytime.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {brief && (
-                    <>
-                      <button onClick={handleDownloadDocx} disabled={busy === 'docx'} className="db-btn-secondary px-3 py-1.5 text-xs">
-                        <FileText className="h-3.5 w-3.5" /> DOWNLOAD DOCX
-                      </button>
-                      <button onClick={handleDownloadPdf} disabled={busy === 'pdf'} className="db-btn-secondary px-3 py-1.5 text-xs">
-                        <FileDown className="h-3.5 w-3.5" /> DOWNLOAD PDF
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => setTab('screen3')}
-                    className="db-btn-primary px-3 py-1.5 text-xs"
-                  >
-                    Demo &amp; Features →
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 space-y-4 overflow-y-auto p-5">
-                {!briefDraft ? (
-                  <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#A8BFA8] bg-[#EEF2EB]/40 p-8 text-center">
-                    <FileText className="h-10 w-10 text-[#789B82]" />
-                    <h3 className="mt-3 text-base font-bold text-[#26332C]">No documentation draft yet</h3>
-                    <p className="mt-1 max-w-md text-xs text-[#68766C]">
-                      Send a message in the AI Chatbox on the left (or click below) to generate your complete 11-section editable specification.
-                    </p>
                     <button
                       type="button"
-                      onClick={() => sendDocChat(DOC_CHAT_PROMPTS[0])}
-                      disabled={busy === 'docChat'}
-                      className="db-btn-primary mt-4 px-5 py-2 text-xs shadow-glow"
+                      onClick={handleRecommendMore}
+                      disabled={busy === 'recFeat'}
+                      className="db-btn-secondary px-2.5 py-1 text-[10px]"
                     >
-                      <Sparkles className="h-3.5 w-3.5" /> Generate Initial Documentation
+                      {busy === 'recFeat' ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Refresh
                     </button>
                   </div>
-                ) : (
-                  <>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Title</label>
-                        <input
-                          value={briefDraft.title || ''}
-                          onChange={(e) => setBriefDraft((b) => ({ ...b, title: e.target.value }))}
-                          className="db-input w-full px-3 py-2 text-sm"
-                        />
+
+                  <div className="flex-1 space-y-3 overflow-y-auto bg-[#F6F5EF]/50 p-3">
+                    {/* Recommended Website Features (Real Gemini output) */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-[10px] font-bold uppercase tracking-wider text-[#285943]">
+                          Recommended Features
+                        </h3>
+                        <span className="rounded-full bg-[#EEF2EB] px-2 py-0.5 text-[10px] font-bold text-[#285943]">
+                          {featureCards.length}
+                        </span>
                       </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Status</label>
-                        <div className="rounded-xl border border-[#DFE6DD] bg-[#EEF2EB] px-3 py-2 text-sm font-semibold text-[#285943]">
-                          {brief?.is_finalized ? 'Approved' : 'Editable Draft'}
+                      {featureCards.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[#A8BFA8] bg-white p-3 text-center text-[11px] text-[#68766C]">
+                          Click <strong>Refresh</strong> to generate tailored AI features.
                         </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase text-[#68766C]">
-                        Overview
-                        {changedSections.includes('Overview') && (
-                          <span className="rounded bg-[#EEF2EB] px-1.5 py-0.5 text-[10px] text-[#285943]">Updated by AI</span>
-                        )}
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={briefDraft.overview || ''}
-                        onChange={(e) => setBriefDraft((b) => ({ ...b, overview: e.target.value }))}
-                        className="db-input w-full px-3 py-2 text-sm"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Problem Statement</label>
-                      <textarea
-                        rows={2}
-                        value={briefDraft.problem_statement || ''}
-                        onChange={(e) => setBriefDraft((b) => ({ ...b, problem_statement: e.target.value }))}
-                        className="db-input w-full px-3 py-2 text-sm"
-                      />
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {LIST_FIELDS.map(([key, label]) => (
-                        <div key={key}>
-                          <label className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase text-[#68766C]">
-                            {label}
-                            {changedSections.includes(label) && (
-                              <span className="rounded bg-[#EEF2EB] px-1.5 py-0.5 text-[10px] text-[#285943]">Updated</span>
+                      ) : (
+                        featureCards.map((f) => (
+                          <div key={f.id} className="rounded-xl border border-[#DFE6DD] bg-white p-3 shadow-xs">
+                            <div className="flex items-start justify-between gap-1.5">
+                              <h4 className="text-xs font-bold text-[#26332C]">{f.name}</h4>
+                              <span className="shrink-0 rounded bg-[#EEF2EB] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#285943]">
+                                {f.priority}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] leading-snug text-[#68766C]">{f.description}</p>
+                            {briefDraft && (
+                              <button
+                                type="button"
+                                onClick={() => handleAskAiToAddFeature(f)}
+                                className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#DFE6DD] bg-[#F6F5EF] px-2 py-0.5 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]"
+                              >
+                                <Plus className="h-2.5 w-2.5" /> Add to Docs
+                              </button>
                             )}
-                          </label>
-                          <textarea
-                            rows={4}
-                            value={(briefDraft[key] || []).join('\n')}
-                            onChange={(e) => setBriefDraft((b) => ({ ...b, [key]: e.target.value.split('\n') }))}
-                            placeholder="One item per line…"
-                            className="db-input w-full px-3 py-2 text-xs"
-                          />
-                        </div>
-                      ))}
+                          </div>
+                        ))
+                      )}
                     </div>
 
-                    <div className="flex justify-end pt-2">
-                      <button onClick={handleSaveBrief} disabled={busy === 'saveBrief'} className="db-btn-primary px-5 py-2 text-xs uppercase tracking-wide">
-                        <Save className="h-4 w-4" /> Save Document
+                    {/* Structured Recommendation Categories */}
+                    <div className="space-y-2 border-t border-[#DFE6DD] pt-3">
+                      {groups.map((grp) => {
+                        const Icon = grp.icon;
+                        return (
+                          <div key={grp.id} className="rounded-xl border border-[#DFE6DD] bg-white p-3 shadow-xs">
+                            <div className="flex items-center gap-1.5">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#EEF2EB] text-[#285943]">
+                                <Icon className="h-3 w-3" />
+                              </span>
+                              <h3 className="text-[11px] font-bold text-[#26332C]">{grp.title}</h3>
+                            </div>
+                            <ul className="mt-2 space-y-1 text-[11px] text-[#68766C]">
+                              {grp.items.map((item, idx) => (
+                                <li key={`${grp.id}-${idx}`} className="flex items-start gap-1.5 leading-snug">
+                                  <CheckCircle2 className="mt-0.5 h-2.5 w-2.5 shrink-0 text-[#789B82]" />
+                                  <span>{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+
+                {/* CENTER (MAIN): Live Project Documentation */}
+                <section className="db-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-6 lg:max-h-[calc(100vh-195px)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFE6DD] bg-[#EEF2EB]/70 px-5 py-3.5">
+                    <div>
+                      <h2 className="text-sm font-bold text-[#26332C]">
+                        Live Project Documentation {brief ? `(v${brief.version_number})` : ''}
+                      </h2>
+                      <p className="text-[11px] text-[#68766C]">
+                        Review, edit manually, or export as DOCX and PDF.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {brief && !docEditMode && (
+                        <button
+                          type="button"
+                          onClick={() => setDocEditMode(true)}
+                          className="db-btn-primary px-3 py-1.5 text-xs"
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Edit Document
+                        </button>
+                      )}
+                      {brief && (
+                        <>
+                          <button onClick={handleDownloadDocx} disabled={busy === 'docx'} className="db-btn-secondary px-2.5 py-1.5 text-xs">
+                            <FileText className="h-3.5 w-3.5" /> DOCX
+                          </button>
+                          <button onClick={handleDownloadPdf} disabled={busy === 'pdf'} className="db-btn-secondary px-2.5 py-1.5 text-xs">
+                            <FileDown className="h-3.5 w-3.5" /> PDF
+                          </button>
+                          <button type="button" onClick={handleCopyFullBrief} className="db-btn-secondary px-2.5 py-1.5 text-xs">
+                            <Copy className="h-3.5 w-3.5" /> Copy
+                          </button>
+                          <button type="button" onClick={() => window.print()} className="db-btn-secondary px-2.5 py-1.5 text-xs">
+                            Print
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setChatOpen(true)}
+                        className="db-btn-secondary px-2.5 py-1.5 text-xs"
+                        title="Open Text & Voice AI Assistant"
+                      >
+                        <Mic className="h-3.5 w-3.5 text-[#285943]" /> Voice / AI
                       </button>
                     </div>
-                  </>
-                )}
-              </div>
-            </section>
-          </div>
-        )}
+                  </div>
 
-        {/* ===================== SCREEN 3: Demo Walkthrough + Create Website + Recommendations (NO YES/NO!) ===================== */}
+                  <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                    {!briefDraft ? (
+                      <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#A8BFA8] bg-[#EEF2EB]/40 p-8 text-center">
+                        <FileText className="h-10 w-10 text-[#789B82]" />
+                        <h3 className="mt-3 text-base font-bold text-[#26332C]">No documentation draft yet</h3>
+                        <p className="mt-1 max-w-md text-xs text-[#68766C]">
+                          Generate your complete editable specification directly from your Screen 1 requirements, reference files, and AI recommendations.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleGenerateBrief}
+                          disabled={busy === 'genBrief'}
+                          className="db-btn-primary mt-5 px-5 py-2.5 text-xs shadow-glow"
+                        >
+                          {busy === 'genBrief' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                          Generate Initial Documentation
+                        </button>
+                      </div>
+                    ) : docEditMode ? (
+                      <>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Title</label>
+                            <input
+                              value={briefDraft.title || ''}
+                              onChange={(e) => setBriefDraft((b) => ({ ...b, title: e.target.value }))}
+                              className="db-input w-full px-3 py-2 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Status</label>
+                            <div className="rounded-xl border border-[#DFE6DD] bg-[#EEF2EB] px-3 py-2 text-sm font-semibold text-[#285943]">
+                              Editing Draft
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Overview</label>
+                          <textarea
+                            rows={3}
+                            value={briefDraft.overview || ''}
+                            onChange={(e) => setBriefDraft((b) => ({ ...b, overview: e.target.value }))}
+                            className="db-input w-full px-3 py-2 text-sm leading-relaxed"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">Problem Statement</label>
+                          <textarea
+                            rows={2}
+                            value={briefDraft.problem_statement || ''}
+                            onChange={(e) => setBriefDraft((b) => ({ ...b, problem_statement: e.target.value }))}
+                            className="db-input w-full px-3 py-2 text-sm leading-relaxed"
+                          />
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {LIST_FIELDS.map(([key, label]) => (
+                            <div key={key}>
+                              <label className="mb-1 block text-[11px] font-bold uppercase text-[#68766C]">{label}</label>
+                              <textarea
+                                rows={4}
+                                value={(briefDraft[key] || []).join('\n')}
+                                onChange={(e) => setBriefDraft((b) => ({ ...b, [key]: e.target.value.split('\n') }))}
+                                placeholder="One item per line…"
+                                className="db-input w-full px-3 py-2 text-xs leading-relaxed"
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-[#DFE6DD] pt-3">
+                          <button
+                            type="button"
+                            onClick={handleCancelEditBrief}
+                            className="rounded-xl border border-[#DFE6DD] bg-white px-4 py-2 text-xs font-semibold text-[#26332C] hover:bg-[#EEF2EB]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveBrief}
+                            disabled={busy === 'saveBrief'}
+                            className="db-btn-primary px-5 py-2 text-xs"
+                          >
+                            {busy === 'saveBrief' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                            Save Changes
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-5 text-sm text-[#26332C]">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DFE6DD] pb-3">
+                          <div>
+                            <h3 className="text-xl font-bold text-[#26332C]">{briefDraft.title}</h3>
+                            <p className="mt-0.5 text-xs text-[#68766C]">
+                              {brief?.is_finalized ? 'Approved specification' : 'Editable draft'} · Version {brief?.version_number || 1}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleGenerateBrief}
+                            disabled={busy === 'genBrief'}
+                            className="db-btn-secondary px-2.5 py-1 text-[11px]"
+                          >
+                            {busy === 'genBrief' ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                            Regenerate
+                          </button>
+                        </div>
+
+                        <div>
+                          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">Overview</h4>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#26332C]">{briefDraft.overview}</p>
+                        </div>
+
+                        <div>
+                          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">Problem Statement</h4>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#68766C]">{briefDraft.problem_statement}</p>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          {LIST_FIELDS.map(([key, label]) => {
+                            const vals = briefDraft[key] || [];
+                            return (
+                              <div key={key} className="rounded-xl border border-[#DFE6DD] bg-[#F6F5EF]/60 p-3.5">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">
+                                  {label}
+                                </h4>
+                                {vals.length === 0 ? (
+                                  <p className="mt-1.5 text-[11px] text-[#68766C]">To be confirmed.</p>
+                                ) : (
+                                  <ul className="mt-2 space-y-1 text-xs text-[#26332C]">
+                                    {vals.map((item, i) => (
+                                      <li key={`${key}-${i}`} className="flex items-start gap-1.5 leading-snug">
+                                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#789B82]" />
+                                        <span>{item}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Evidence-based Metadata: Timeline, Responsibilities, Acceptance Criteria & Deliverables Checklist */}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl border border-[#DFE6DD] bg-[#EEF2EB]/50 p-3.5">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">Timeline</h4>
+                            <p className="mt-1 text-xs text-[#26332C]">{briefDraft.scope?.timeline || 'To be confirmed'}</p>
+                          </div>
+                          <div className="rounded-xl border border-[#DFE6DD] bg-[#EEF2EB]/50 p-3.5">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">Responsibilities</h4>
+                            <p className="mt-1 text-xs text-[#26332C]">{briefDraft.scope?.responsibilities || 'To be confirmed'}</p>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-[#DFE6DD] bg-white p-3.5">
+                          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">
+                            Acceptance Criteria (From Confirmed Requirements)
+                          </h4>
+                          <ul className="mt-2 space-y-1 text-xs text-[#26332C]">
+                            {(briefDraft.scope?.acceptance_criteria?.length ? briefDraft.scope.acceptance_criteria : ['To be confirmed']).map((ac, i) => (
+                              <li key={`ac-${i}`} className="flex items-start gap-1.5">
+                                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-[#789B82]" />
+                                <span>{ac}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="rounded-xl border border-[#A8BFA8] bg-[#EEF2EB]/40 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">
+                              Deliverables Checklist
+                            </h4>
+                            <div className="flex gap-1.5">
+                              <button type="button" onClick={handleExportChecklist} className="rounded-lg border border-[#DFE6DD] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]">
+                                Export Checklist
+                              </button>
+                              <button type="button" onClick={handleSaveBrief} disabled={busy === 'saveBrief'} className="rounded-lg bg-[#285943] px-2.5 py-1 text-[10px] font-semibold text-white">
+                                Save Checklist
+                              </button>
+                            </div>
+                          </div>
+
+                          <form onSubmit={handleAddDeliverable} className="flex gap-2">
+                            <input
+                              value={newDeliverable}
+                              onChange={(e) => setNewDeliverable(e.target.value)}
+                              placeholder="Add a deliverable (marked To be confirmed by default)…"
+                              className="db-input flex-1 px-2.5 py-1.5 text-xs"
+                            />
+                            <button type="submit" className="db-btn-secondary px-3 py-1.5 text-xs">
+                              <Plus className="h-3.5 w-3.5" /> Add
+                            </button>
+                          </form>
+
+                          <ul className="space-y-2">
+                            {(briefDraft.scope?.deliverables || []).map((d, idx) => (
+                              <li key={d.id || idx} className="flex items-center gap-2 rounded-lg border border-[#DFE6DD] bg-white px-2.5 py-2 text-xs">
+                                <button
+                                  type="button"
+                                  aria-label={`Toggle ${d.title}`}
+                                  onClick={() => {
+                                    const next = [...(briefDraft.scope?.deliverables || [])];
+                                    next[idx] = { ...d, completed: !d.completed };
+                                    updateDeliverablesList(next);
+                                  }}
+                                  className="text-[#285943]"
+                                >
+                                  {d.completed ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4 text-[#8A978D]" />}
+                                </button>
+                                <input
+                                  value={d.title || ''}
+                                  onChange={(e) => {
+                                    const next = [...(briefDraft.scope?.deliverables || [])];
+                                    next[idx] = { ...d, title: e.target.value };
+                                    updateDeliverablesList(next);
+                                  }}
+                                  className={`flex-1 bg-transparent outline-none ${d.completed ? 'line-through text-[#68766C]' : 'text-[#26332C]'}`}
+                                />
+                                <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${d.confirmed ? 'bg-[#EEF2EB] text-[#285943]' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
+                                  {d.confirmed ? 'Confirmed' : 'To be confirmed'}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${d.title}`}
+                                  onClick={() => {
+                                    const next = (briefDraft.scope?.deliverables || []).filter((_, i) => i !== idx);
+                                    updateDeliverablesList(next);
+                                  }}
+                                  className="text-[#68766C] hover:text-rose-700"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* Scope Change Tracker */}
+                        <div className="rounded-xl border border-[#DFE6DD] bg-white p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#285943]">
+                              Scope Change Tracker
+                            </h4>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const changes = briefDraft.scope?.scope_changes || [];
+                                  const report = [
+                                    `Scope Change Report — ${project.title}`,
+                                    `Brief Version: v${brief?.version_number || 1}`,
+                                    ``,
+                                    changes.length
+                                      ? changes.map((c, i) => `${i + 1}. [${(c.status || 'unapproved').toUpperCase()}] ${c.request}`).join('\n')
+                                      : 'No post-brief scope changes recorded.',
+                                  ].join('\n');
+                                  setScopeReportText(report);
+                                }}
+                                className="rounded-lg border border-[#DFE6DD] bg-[#F6F5EF] px-2.5 py-1 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]"
+                              >
+                                Generate Report
+                              </button>
+                              <button type="button" onClick={handleSaveBrief} disabled={busy === 'saveBrief'} className="rounded-lg bg-[#285943] px-2.5 py-1 text-[10px] font-semibold text-white">
+                                Save
+                              </button>
+                            </div>
+                          </div>
+
+                          <form onSubmit={handleAddScopeChange} className="flex gap-2">
+                            <input
+                              value={newScopeChange}
+                              onChange={(e) => setNewScopeChange(e.target.value)}
+                              placeholder="Log a new client request after initial brief…"
+                              className="db-input flex-1 px-2.5 py-1.5 text-xs"
+                            />
+                            <button type="submit" className="db-btn-secondary px-3 py-1.5 text-xs">
+                              <Plus className="h-3.5 w-3.5" /> Log Change
+                            </button>
+                          </form>
+
+                          {(briefDraft.scope?.scope_changes || []).length === 0 ? (
+                            <p className="text-[11px] text-[#68766C]">No post-brief scope changes logged yet.</p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {(briefDraft.scope?.scope_changes || []).map((sc, idx) => (
+                                <li key={sc.id || idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DFE6DD] bg-[#F6F5EF]/60 px-3 py-2 text-xs">
+                                  <span className="text-[#26332C]">{sc.request}</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = [...(briefDraft.scope?.scope_changes || [])];
+                                        next[idx] = { ...sc, status: sc.status === 'approved' ? 'unapproved' : 'approved' };
+                                        setBriefDraft((b) => ({ ...b, scope: { ...(b.scope || {}), scope_changes: next } }));
+                                      }}
+                                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${sc.status === 'approved' ? 'bg-[#285943] text-white' : 'border border-amber-300 bg-amber-50 text-amber-800'}`}
+                                    >
+                                      {sc.status === 'approved' ? 'Client Approved' : 'Unapproved'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = (briefDraft.scope?.scope_changes || []).filter((_, i) => i !== idx);
+                                        setBriefDraft((b) => ({ ...b, scope: { ...(b.scope || {}), scope_changes: next } }));
+                                      }}
+                                      className="text-[#68766C] hover:text-rose-700"
+                                      title="Remove scope change"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {scopeReportText && (
+                            <div className="rounded-lg border border-[#A8BFA8] bg-[#EEF2EB]/60 p-2.5 text-[11px]">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-[#285943]">Scope Change Report</span>
+                                <div className="flex gap-2">
+                                  <button type="button" onClick={() => copyToClipboard(scopeReportText, 'scope change report')} className="font-semibold text-[#285943] hover:underline">Copy</button>
+                                  <button type="button" onClick={() => setScopeReportText('')} className="text-[#68766C]">Close</button>
+                                </div>
+                              </div>
+                              <pre className="mt-1 whitespace-pre-wrap font-sans text-[#26332C]">{scopeReportText}</pre>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* RIGHT: Reference Files + Integrations */}
+                <aside className="flex flex-col gap-5 lg:col-span-3 lg:max-h-[calc(100vh-195px)] lg:overflow-y-auto">
+                  {/* Reference Files (PDF + Images) */}
+                  <section className="db-surface rounded-2xl p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="flex items-center gap-1.5 text-xs font-bold text-[#26332C]">
+                        <Paperclip className="h-3.5 w-3.5 text-[#285943]" />
+                        Reference Files ({images.length}/6)
+                      </h2>
+                      <label className="db-btn-secondary cursor-pointer px-2.5 py-1 text-[10px]">
+                        {busy === 'uploadImgs' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                        Upload
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                          multiple
+                          onChange={handleUploadMoreImages}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#68766C]">PDF, PNG, JPG, JPEG, WEBP (max 5 MB each).</p>
+
+                    {images.length === 0 ? (
+                      <div className="mt-3 rounded-xl border border-dashed border-[#A8BFA8] bg-[#F6F5EF]/60 px-3 py-5 text-center text-[11px] text-[#68766C]">
+                        No reference files yet. Upload a PDF brief or design images.
+                      </div>
+                    ) : (
+                      <div className="mt-3 space-y-2.5">
+                        {images.map((file) => {
+                          const isPdf = file.file_type === 'pdf' || file.mime_type === 'application/pdf' || /\.pdf$/i.test(file.original_name || '');
+                          return (
+                            <div key={file.id} className="overflow-hidden rounded-xl border border-[#DFE6DD] bg-white">
+                              {isPdf ? (
+                                <div className="flex items-center gap-2 bg-[#EEF2EB]/70 px-3 py-2.5 text-[#285943]">
+                                  <FileText className="h-5 w-5 shrink-0" />
+                                  <span className="truncate text-[11px] font-semibold">PDF Document</span>
+                                </div>
+                              ) : imageUrls[file.id] ? (
+                                <img src={imageUrls[file.id]} alt={file.original_name} className="h-20 w-full object-cover" />
+                              ) : (
+                                <div className="flex h-20 items-center justify-center bg-[#EEF2EB] text-[10px] text-[#68766C]">
+                                  Image preview
+                                </div>
+                              )}
+                              <div className="p-2.5 text-[11px]">
+                                <p className="truncate font-semibold text-[#26332C]" title={file.original_name}>
+                                  {file.original_name}
+                                </p>
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span className="rounded bg-[#EEF2EB] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#285943]">
+                                    {isPdf ? 'PDF' : 'Image'}
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <label className="cursor-pointer text-[10px] font-semibold text-[#285943] hover:underline">
+                                      Replace
+                                      <input
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                                        onChange={(e) => handleReplaceReferenceFile(file.id, e)}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteImage(file.id)}
+                                      className="text-[#68766C] hover:text-rose-700"
+                                      title="Remove file"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Integrations */}
+                  <section className="db-surface rounded-2xl p-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="flex items-center gap-1.5 text-xs font-bold text-[#26332C]">
+                        <Plug className="h-3.5 w-3.5 text-[#285943]" />
+                        Integrations
+                      </h2>
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#68766C]">
+                      APIs, databases &amp; hosting status.
+                    </p>
+
+                    <div className="mt-3 space-y-2">
+                      {displayConnectors.map((c) => {
+                        const Icon = connectorIcons[c.id] || Plug;
+                        const connected = c.status === 'connected';
+                        const isOpenInfo = activeConnector === c.id;
+                        return (
+                          <div key={c.id} className="rounded-xl border border-[#DFE6DD] bg-[#F6F5EF]/50 p-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-[#285943] border border-[#DFE6DD]">
+                                  <Icon className="h-3.5 w-3.5" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-[11px] font-bold text-[#26332C]">{c.name}</p>
+                                  <span
+                                    className={`inline-block rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                      connected
+                                        ? 'bg-[#285943] text-white'
+                                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    }`}
+                                  >
+                                    {connected ? 'Connected' : 'Disconnected'}
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setActiveConnector(isOpenInfo ? null : c.id)}
+                                className="shrink-0 rounded-lg border border-[#DFE6DD] bg-white px-2 py-1 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB]"
+                              >
+                                {connected ? 'Manage' : 'Connect'}
+                              </button>
+                            </div>
+                            {isOpenInfo && (
+                              <p className="mt-2 rounded-lg bg-white p-2 text-[10px] leading-snug text-[#68766C] border border-[#DFE6DD]">
+                                {c.detail}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </aside>
+              </div>
+
+              {/* Bottom Navigation Buttons: Demo & Website */}
+              <div className="db-surface flex flex-col gap-3 rounded-2xl px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-[#68766C]">
+                  Ready to review your proposed design or preview the starter site?
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTab('screen3')}
+                    className="db-btn-secondary px-5 py-2.5 text-sm"
+                  >
+                    <PlayCircle className="h-4 w-4 text-[#285943]" />
+                    Demo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenWebsitePreview}
+                    disabled={busy === 'previewSite'}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F3A2E] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {busy === 'previewSite' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Globe className="h-4 w-4 text-[#A8BFA8]" />
+                    )}
+                    Website
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ===================== SCREEN 3: Demo & Features + Create Website + Completion Screen ===================== */}
         {tab === 'screen3' && (
           <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-[#26332C]">Demo &amp; Features</h1>
+              <p className="mt-1 text-sm text-[#68766C]">
+                Preview your complete website demo and click Create Website to generate downloadable files.
+              </p>
+            </div>
+
             {(syncStatus?.brief_outdated || syncStatus?.demo_outdated) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
                 <div className="flex items-start gap-2.5">
@@ -1140,7 +2254,7 @@ export default function ProjectWorkspace() {
                   <div>
                     <p className="font-bold">Requirements or documentation changed — demo needs refresh</p>
                     <p className="mt-0.5 text-xs text-amber-800">
-                      Sync to generate a fresh versioned brief and updated demo walkthrough.
+                      Sync to generate a fresh versioned brief and updated demo preview.
                     </p>
                   </div>
                 </div>
@@ -1162,10 +2276,10 @@ export default function ProjectWorkspace() {
                   <PlayCircle className="mx-auto h-10 w-10 text-[#789B82]" />
                   <h2 className="mt-3 text-base font-bold text-[#26332C]">Generate Documentation First</h2>
                   <p className="mt-1 text-sm text-[#68766C]">
-                    Use Screen 2&apos;s AI Chatbox &amp; Documentation Editor to create your spec before launching the demo walkthrough.
+                    Use Screen 2&apos;s Recommendations &amp; Documentation to generate your specification before launching the demo.
                   </p>
                   <button onClick={() => setTab('screen2')} className="db-btn-primary mt-4 px-5 py-2 text-sm">
-                    Go to AI Chat &amp; Docs →
+                    Go to Recommendations &amp; Documentation →
                   </button>
                 </div>
               ) : (
@@ -1182,92 +2296,88 @@ export default function ProjectWorkspace() {
                   />
                   {buildStep && (
                     <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] px-4 py-2.5 text-xs font-medium text-[#285943]">
-                      {busy === 'createSite' ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      )}
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       {buildStep}
-                    </div>
-                  )}
-                  {project.is_approved && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A8BFA8] bg-[#EEF2EB] px-4 py-3 text-xs text-[#285943]">
-                      <span className="font-semibold">Starter website ready! Preview or re-download anytime:</span>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={handleApproveAndCreateWebsite}
-                          className="inline-flex items-center gap-1 font-bold underline"
-                        >
-                          <Download className="h-3.5 w-3.5" /> Preview &amp; Download (.html)
-                        </button>
-                      </div>
                     </div>
                   )}
                 </>
               )}
             </section>
 
-            {/* AI Feature Recommendations — Read-Only Suggestions (NO YES/NO buttons!) */}
-            <section className="db-surface rounded-2xl p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold text-[#26332C]">AI Feature Recommendations</h2>
-                  <p className="text-xs text-[#68766C]">
-                    No YES/NO toggles needed — click below to ask the AI Chatbox to add any feature into your documentation and demo.
-                  </p>
-                </div>
-                <form onSubmit={handleRecommendMore} className="flex flex-wrap gap-2">
-                  <input
-                    value={recommendFocus}
-                    onChange={(e) => setRecommendFocus(e.target.value)}
-                    placeholder="Optional focus (e.g. analytics, loyalty)…"
-                    className="db-input px-3 py-1.5 text-xs"
-                  />
-                  <button type="submit" disabled={busy === 'recFeat'} className="db-btn-secondary px-3.5 py-1.5 text-xs">
-                    {busy === 'recFeat' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    More Suggestions
-                  </button>
-                </form>
-              </div>
-
-              {features.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-[#A8BFA8] py-8 text-center text-sm text-[#68766C]">
-                  Run AI Analysis on Screen 1 or click &quot;More Suggestions&quot; to see tailored feature ideas.
-                </p>
-              ) : (
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {features.map((f) => (
-                    <div key={f.id} className="flex flex-col justify-between rounded-2xl border border-[#DFE6DD] bg-[#F6F5EF]/50 p-4 transition hover:border-[#A8BFA8] hover:bg-white">
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-bold text-[#26332C]">{f.name}</h3>
-                          <span className="shrink-0 rounded-md border border-[#DFE6DD] bg-[#EEF2EB] px-2 py-0.5 text-[10px] font-bold uppercase text-[#285943]">
-                            {f.priority}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-xs text-[#26332C]">{f.description}</p>
-                        <p className="mt-2 text-[11px] text-[#68766C]">
-                          <strong className="text-[#285943]">Why useful:</strong>{' '}
-                          {f.reason || 'Strengthens core usability and completeness for this category.'}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#68766C]">
-                          <strong className="text-[#285943]">Impact:</strong>{' '}
-                          Improves user engagement and clarity when added via AI Chatbox.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAskAiToAddFeature(f)}
-                        className="db-btn-secondary mt-4 w-full px-3 py-1.5 text-xs"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5" /> Ask AI to Add Feature
-                      </button>
+            {/* Completion Screen (only after successful generation / approval) */}
+            {(websiteJustGenerated || project.is_approved) && brief && (
+              <section
+                className="rounded-3xl border border-[#789B82] p-6 shadow-card sm:p-8"
+                style={{
+                  background: 'linear-gradient(125deg, #EEF2EB 0%, #FFFFFF 65%, #F6F5EF 100%)',
+                }}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-4">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#285943] text-white shadow-soft">
+                      <CheckCircle2 className="h-6 w-6" />
+                    </span>
+                    <div>
+                      <h2 className="text-2xl font-bold text-[#26332C]">Your Website Is Ready!</h2>
+                      <p className="mt-1 text-sm text-[#68766C]">
+                        Congratulations! Your website has been successfully generated. You can now preview and download your website.
+                      </p>
+                      <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#A8BFA8] bg-white px-3 py-0.5 text-xs font-semibold text-[#285943]">
+                        Project: {project.title}
+                      </p>
                     </div>
-                  ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleOpenWebsitePreview}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#1F3A2E] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943]"
+                    >
+                      <Globe className="h-4 w-4 text-[#A8BFA8]" /> Open Website
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadWebsiteFormat('zip')}
+                      disabled={Boolean(busy)}
+                      className="db-btn-secondary px-5 py-2.5 text-sm"
+                    >
+                      <Download className="h-4 w-4" /> Download Website
+                    </button>
+                  </div>
                 </div>
-              )}
-            </section>
+
+                {/* Multi-format Downloads */}
+                <div className="mt-6 border-t border-[#DFE6DD] pt-5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#285943]">
+                    Download Formats
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2.5">
+                    {[
+                      { fmt: 'zip', label: 'ZIP (Full Project)' },
+                      { fmt: 'html', label: 'HTML' },
+                      { fmt: 'css', label: 'CSS' },
+                      { fmt: 'js', label: 'JavaScript' },
+                      { fmt: 'pdf', label: 'PDF' },
+                    ].map(({ fmt, label }) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => handleDownloadWebsiteFormat(fmt)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#A8BFA8] bg-white px-4 py-2 text-xs font-semibold text-[#26332C] transition hover:bg-[#285943] hover:text-white disabled:opacity-50"
+                      >
+                        {busy === `dl_${fmt}` ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
         )}
       </main>

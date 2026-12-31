@@ -26,10 +26,10 @@ def _workflow_stage(p: Project) -> str:
     if p.is_approved:
         return "Completed"
     if p.current_brief_version > 0:
-        return "Screen 3 — Demo & Website"
+        return "Screen 3 — Demo & Create Website"
     if p.requirements_confirmed:
-        return "Screen 2 — AI Chat & Docs"
-    return "Screen 1 — Requirements & Analysis"
+        return "Screen 2 — Recommendations & Documentation"
+    return "Screen 1 — Requirements & AI Analysis"
 
 
 def _classify_activity(desc: str) -> str:
@@ -102,6 +102,23 @@ def workspace_overview(
         ai_rev_count = sum(
             1 for r in revs if _classify_activity(r.description) in ("ai_activity", "documentation")
         )
+        req_rows = db.execute(
+            select(Requirement).where(Requirement.project_id.in_(project_ids))
+        ).scalars().all()
+        confirmed_reqs = sum(1 for r in req_rows if r.status == "confirmed")
+        unclear_reqs = sum(1 for r in req_rows if r.status == "unclear")
+        missing_reqs = sum(1 for r in req_rows if r.status == "missing")
+        pending_clarifications = (
+            db.scalar(
+                select(func.count())
+                .select_from(ClarificationQuestion)
+                .where(
+                    ClarificationQuestion.project_id.in_(project_ids),
+                    ClarificationQuestion.status == "open",
+                )
+            )
+            or 0
+        )
     else:
         brief_count = 0
         question_count = 0
@@ -109,6 +126,10 @@ def workspace_overview(
         storage_bytes = 0
         revs = []
         ai_rev_count = 0
+        confirmed_reqs = 0
+        unclear_reqs = 0
+        missing_reqs = 0
+        pending_clarifications = 0
 
     recent_activity = [
         {
@@ -149,6 +170,10 @@ def workspace_overview(
             "documentation_files": brief_count,
             "uploaded_images": image_count,
             "storage_bytes": storage_bytes,
+            "confirmed_requirements": confirmed_reqs,
+            "unclear_requirements": unclear_reqs,
+            "missing_requirements": missing_reqs,
+            "pending_clarifications": pending_clarifications,
         },
         "recent_activity": recent_activity,
         "recent_projects": recent_projects,

@@ -24,6 +24,11 @@ import {
   Database,
   HelpCircle,
   ArrowRight,
+  Info,
+  MessageSquare,
+  Layers,
+  FileCheck2,
+  Upload,
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -378,7 +383,158 @@ export function ConnectorsSection() {
   );
 }
 
-/* ==================== SETTINGS ==================== */
+/* ==================== ABOUT THE TOOL ==================== */
+export function AboutToolSection() {
+  const steps = [
+    {
+      num: '01',
+      title: 'Describe & Analyze Requirements',
+      desc: 'Enter your website title, category, and idea in plain language, and optionally upload reference images. Gemini AI identifies confirmed, missing, unclear, and conflicting requirements and asks focused clarification questions.',
+      icon: Layers,
+    },
+    {
+      num: '02',
+      title: 'Chat with AI & Edit Documentation',
+      desc: 'Discuss features, pages, and design preferences in the live AI chatbox. DevBrief automatically structures and updates your editable specification while preserving your manual edits.',
+      icon: MessageSquare,
+    },
+    {
+      num: '03',
+      title: 'Preview Demos & Generate Website',
+      desc: 'Review three interactive website walkthrough previews (Homepage, Features & UX, and Responsive Desktop/Tablet/Mobile). Request changes through chat or approve to export a starter website, DOCX, or PDF.',
+      icon: PlayCircle,
+    },
+  ];
+
+  const keyFeatures = [
+    {
+      title: 'AI Requirement Analysis',
+      desc: 'Turns high-level website ideas into clear, structured functional and non-functional requirements with zero guesswork.',
+      icon: Sparkles,
+    },
+    {
+      title: 'Reference Image Understanding',
+      desc: 'Upload PNG, JPG, JPEG, or WEBP inspiration images so AI extracts layout cues, color palettes, typography direction, and page structure.',
+      icon: ImageIcon,
+    },
+    {
+      title: 'Live Collaborative Chatbox',
+      desc: 'Add, refine, or remove features and requirements through natural conversation with context-aware Gemini AI.',
+      icon: MessageSquare,
+    },
+    {
+      title: 'Editable Docs & Exports',
+      desc: 'Maintain versioned 11-section website specifications and download clean, formatted DOCX and PDF files anytime.',
+      icon: FileCheck2,
+    },
+    {
+      title: 'Three Interactive Demo Previews',
+      desc: 'Explore proposed homepage, user flow, and responsive views before committing to website creation.',
+      icon: Globe,
+    },
+    {
+      title: 'Starter Website Export',
+      desc: 'Generate and download a safe, responsive HTML/CSS starter site directly from your approved documentation.',
+      icon: FileDown,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div
+        className="rounded-3xl border border-[#DFE6DD] p-6 shadow-soft sm:p-8"
+        style={{
+          background: 'linear-gradient(125deg, #EEF2EB 0%, #F6F5EF 55%, #FFFFFF 100%)',
+        }}
+      >
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A8BFA8] bg-white px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#285943]">
+          <Info className="h-3 w-3 text-[#789B82]" /> About the Tool
+        </span>
+        <h1 className="mt-3 text-2xl font-bold text-[#26332C] sm:text-3xl">
+          What is DevBrief?
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#26332C]">
+          <strong>DevBrief</strong> is an AI-powered website planning and creation workspace that transforms early ideas into clear requirements, living project documentation, interactive demo previews, and starter websites — all in one guided flow.
+        </p>
+      </div>
+
+      {/* Purpose */}
+      <div className="db-surface rounded-2xl p-6">
+        <h2 className="text-base font-bold text-[#26332C]">Purpose of the Tool</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#68766C]">
+          Starting a website project often fails when key details — pages, user flows, integrations, or visual style — are missing or misunderstood. DevBrief bridges that gap by guiding you step by step with AI analysis, structured clarification, visual reference interpretation, and versioned documentation before a single line of final code is built.
+        </p>
+      </div>
+
+      {/* How users create websites using AI */}
+      <div className="space-y-3">
+        <h2 className="text-base font-bold text-[#26332C]">How to Create Websites Using AI</h2>
+        <div className="grid gap-4 md:grid-cols-3">
+          {steps.map((s) => {
+            const Icon = s.icon;
+            return (
+              <div key={s.num} className="db-surface rounded-2xl p-5">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2EB] text-[#285943]">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="text-xs font-extrabold tracking-widest text-[#789B82]">
+                    {s.num}
+                  </span>
+                </div>
+                <h3 className="mt-3 text-sm font-bold text-[#26332C]">{s.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#68766C]">{s.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Key features */}
+      <div className="space-y-3">
+        <h2 className="text-base font-bold text-[#26332C]">Key Features &amp; Functionalities</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {keyFeatures.map((f) => {
+            const Icon = f.icon;
+            return (
+              <div key={f.title} className="db-surface rounded-2xl p-5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2EB] text-[#285943]">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-3 text-sm font-bold text-[#26332C]">{f.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#68766C]">{f.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Reference images & generating website requirements */}
+      <div className="db-surface rounded-2xl p-6">
+        <h2 className="flex items-center gap-2 text-base font-bold text-[#26332C]">
+          <Upload className="h-4 w-4 text-[#285943]" />
+          Uploading Reference Images &amp; Generating Requirements
+        </h2>
+        <ol className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#68766C]">
+          <li>
+            <strong className="text-[#26332C]">1. Start in Build Website:</strong> Enter your project title, pick a category, and describe the pages, features, and goals you have in mind.
+          </li>
+          <li>
+            <strong className="text-[#26332C]">2. Attach visual references:</strong> Upload up to 6 images (PNG, JPG, JPEG, or WEBP, up to 5 MB each) such as mockups, competitor screenshots, logos, or color inspiration.
+          </li>
+          <li>
+            <strong className="text-[#26332C]">3. Run AI analysis:</strong> DevBrief analyzes both your text description and uploaded images using Gemini Vision to detect layout style, color themes, UI components, and page structure.
+          </li>
+          <li>
+            <strong className="text-[#26332C]">4. Answer &amp; refine:</strong> Review the four requirement groups (Confirmed, Missing, Unclear, Conflicting), answer clarification questions, and carry the confirmed requirements directly into your live documentation and demos.
+          </li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+/* ==================== ACCOUNT ==================== */
 export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, onNotice, onError }) {
   const prefKey = `devbrief_prefs_${user?.id || 'default'}`;
   const [name, setName] = useState(user?.name || '');
@@ -431,7 +587,7 @@ export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, o
     try {
       await api.updateProfile(name.trim());
       await onUserUpdated();
-      onNotice('Developer profile updated.');
+      onNotice('Profile updated.');
     } catch (err) {
       onError(err.message || 'Could not update profile.');
     } finally {
@@ -466,7 +622,7 @@ export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, o
   };
 
   const handleDeleteAccount = async () => {
-    if (!window.confirm('Permanently delete your developer account and ALL your projects? This cannot be undone.')) return;
+    if (!window.confirm('Permanently delete your account and ALL your projects? This cannot be undone.')) return;
     try {
       await api.deleteAccount();
       onLogout();
@@ -478,9 +634,9 @@ export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, o
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#26332C]">Settings</h1>
+        <h1 className="text-2xl font-bold text-[#26332C]">Account</h1>
         <p className="mt-1 text-sm text-[#68766C]">
-          Manage your developer profile, security, preferences, notifications, and account data.
+          Manage your profile, security, preferences, notifications, and account data.
         </p>
       </div>
 
@@ -488,10 +644,10 @@ export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, o
         {/* Profile */}
         <form onSubmit={handleSaveProfile} className="db-surface rounded-2xl p-6 space-y-4">
           <h2 className="flex items-center gap-2 text-base font-bold text-[#26332C]">
-            <CheckCircle2 className="h-4 w-4 text-[#285943]" /> Profile Settings
+            <CheckCircle2 className="h-4 w-4 text-[#285943]" /> Profile Information
           </h2>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#26332C]">Developer Name</label>
+            <label className="mb-1 block text-xs font-semibold text-[#26332C]">Full Name</label>
             <input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className="db-input w-full px-3 py-2 text-sm" />
           </div>
           <div>
@@ -526,7 +682,7 @@ export function SettingsSection({ user, storageBytes, onUserUpdated, onLogout, o
           <h2 className="flex items-center gap-2 text-base font-bold text-[#26332C]">
             <Sliders className="h-4 w-4 text-[#285943]" /> AI &amp; Website Preferences
           </h2>
-          <p className="text-[11px] text-[#68766C]">Saved locally in your browser for this developer account.</p>
+          <p className="text-[11px] text-[#68766C]">Saved locally in your browser for this account.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#26332C]">AI Response Style</label>

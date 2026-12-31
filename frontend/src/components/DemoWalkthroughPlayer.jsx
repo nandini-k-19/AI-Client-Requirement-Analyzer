@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
   RotateCw,
-  ThumbsUp,
-  RotateCcw,
+  Maximize2,
+  Minimize2,
   Globe,
   Monitor,
   Tablet,
@@ -13,188 +13,16 @@ import {
   Loader2,
   CheckCircle2,
   Info,
+  RotateCcw,
 } from 'lucide-react';
 import InteractiveDemoPreview from './InteractiveDemoPreview';
 
 /**
- * Three distinct interactive demo preview players driven directly from the approved
- * project brief & documentation (Homepage, Features/UX, Complete Responsive Website).
- *
- * Honesty note: Displays a clear fallback notice when external AI video generation
- * (VIDEO_API_KEY) is not configured — never fakes MP4 video files.
+ * Single main demo video preview driven by the approved DevBrief specification.
+ * Supports Play/Pause, Replay, clickable progress bar, responsive viewport switch,
+ * and Full-Screen mode. Shows an honest fallback badge whenever VIDEO_API_KEY is
+ * not configured on the backend (never fakes external MP4 video generation).
  */
-function SingleDemoCard({
-  number,
-  title,
-  description,
-  scenes,
-  onRegenerate,
-  regenerating,
-  responsivePreview = false,
-  demo,
-}) {
-  const [playing, setPlaying] = useState(false);
-  const [sceneIdx, setSceneIdx] = useState(0);
-  const [progress, setProgress] = useState(0);
-  const [viewport, setViewport] = useState('desktop');
-
-  useEffect(() => {
-    if (!playing) return undefined;
-    const timer = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 100) {
-          setSceneIdx((idx) => (idx + 1) % scenes.length);
-          return 0;
-        }
-        return p + 5;
-      });
-    }, 180);
-    return () => clearInterval(timer);
-  }, [playing, scenes.length]);
-
-  const current = scenes[sceneIdx] || scenes[0];
-  const widthClass =
-    !responsivePreview || viewport === 'desktop'
-      ? 'w-full'
-      : viewport === 'tablet'
-      ? 'mx-auto max-w-xl'
-      : 'mx-auto max-w-xs';
-
-  return (
-    <div className="db-surface flex flex-col overflow-hidden rounded-2xl">
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DFE6DD] bg-[#EEF2EB]/70 px-4 py-3">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#789B82]">
-            Demo Preview {number}
-          </span>
-          <h3 className="text-sm font-bold text-[#26332C]">{title}</h3>
-          <p className="mt-0.5 text-[11px] text-[#68766C]">{description}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onRegenerate}
-          disabled={regenerating}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#DFE6DD] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#285943] hover:bg-[#EEF2EB] disabled:opacity-50"
-        >
-          {regenerating ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <RefreshCw className="h-3 w-3" />
-          )}
-          Regenerate
-        </button>
-      </div>
-
-      {responsivePreview && (
-        <div className="flex items-center justify-center gap-1 border-b border-[#DFE6DD] bg-[#F6F5EF] py-2 text-[11px]">
-          {[
-            { id: 'desktop', label: 'Desktop', icon: Monitor },
-            { id: 'tablet', label: 'Tablet', icon: Tablet },
-            { id: 'mobile', label: 'Mobile', icon: Smartphone },
-          ].map((vp) => {
-            const Icon = vp.icon;
-            return (
-              <button
-                key={vp.id}
-                type="button"
-                onClick={() => setViewport(vp.id)}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
-                  viewport === vp.id
-                    ? 'bg-[#285943] text-white'
-                    : 'text-[#68766C] hover:bg-[#EEF2EB]'
-                }`}
-              >
-                <Icon className="h-3 w-3" /> {vp.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Viewport */}
-      <div className="flex-1 bg-[#1B2620] p-4">
-        <div className={`transition-all duration-300 ${widthClass}`}>
-          {responsivePreview && demo && sceneIdx === scenes.length - 1 ? (
-            <div className="max-h-72 overflow-y-auto rounded-xl bg-white p-1">
-              <InteractiveDemoPreview demo={demo} />
-            </div>
-          ) : (
-            <div
-              className="flex min-h-[190px] flex-col items-center justify-center rounded-xl px-5 py-7 text-center text-white"
-              style={{
-                background:
-                  number === 1
-                    ? 'linear-gradient(135deg, #1F4634 0%, #285943 50%, #789B82 100%)'
-                    : number === 2
-                    ? 'linear-gradient(135deg, #26332C 0%, #3E725A 60%, #789B82 100%)'
-                    : 'linear-gradient(135deg, #285943 0%, #5B8168 55%, #A8BFA8 100%)',
-              }}
-            >
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
-                {current.eyebrow}
-              </span>
-              <h4 className="mt-2.5 text-lg font-extrabold">{current.title}</h4>
-              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#EEF2EB]/90">
-                {current.body}
-              </p>
-              {current.chips?.length > 0 && (
-                <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                  {current.chips.map((c) => (
-                    <span
-                      key={c}
-                      className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium"
-                    >
-                      {c}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Controls */}
-      <div className="space-y-2 border-t border-white/10 bg-[#17211B] px-4 py-2.5 text-white">
-        <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
-          <div
-            className="h-full rounded-full bg-[#A8BFA8] transition-all duration-150"
-            style={{ width: `${Math.min(100, ((sceneIdx + progress / 100) / scenes.length) * 100)}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={`Play preview ${number}`}
-              onClick={() => setPlaying((p) => !p)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#789B82] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#8BAF94]"
-            >
-              {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              {playing ? 'Pause' : 'Play'}
-            </button>
-            <button
-              type="button"
-              aria-label={`Replay preview ${number}`}
-              onClick={() => {
-                setSceneIdx(0);
-                setProgress(0);
-                setPlaying(true);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-[#EEF2EB] hover:bg-white/10"
-            >
-              <RotateCw className="h-3 w-3" /> Replay
-            </button>
-          </div>
-          <span className="text-[10px] text-[#A8BFA8]">
-            {sceneIdx + 1} / {scenes.length}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function DemoWalkthroughPlayer({
   demo,
   brief,
@@ -205,106 +33,274 @@ export default function DemoWalkthroughPlayer({
   onApproveAndCreate,
   onRequestChanges,
 }) {
-  const demo1Scenes = useMemo(
+  const scenes = useMemo(
     () => [
       {
-        eyebrow: 'Header & Navigation',
-        title: demo?.title || brief?.title || 'Homepage Preview',
-        body: 'Sticky navigation bar, DevBrief branding, and clear call-to-action.',
-        chips: (demo?.nav_items || brief?.website_pages || ['Home', 'Features', 'About']).slice(0, 5),
+        eyebrow: 'Branding & Navigation',
+        title: demo?.title || brief?.title || 'Website Demo',
+        body: demo?.tagline || brief?.overview || 'Clean semi-green branding with sticky navigation and clear call-to-action.',
+        chips: (demo?.nav_items || brief?.website_pages || ['Home', 'Features', 'About', 'Contact']).slice(0, 6),
       },
       {
-        eyebrow: 'Hero & Palette',
-        title: 'Visual Identity & Hero Section',
-        body: demo?.tagline || brief?.overview || 'Semi-green palette with clean modern typography.',
-        chips: ['#285943 Forest', '#789B82 Sage', '#F6F5EF Ivory'],
+        eyebrow: 'Homepage & Visual Design',
+        title: 'Hero Layout & Color Identity',
+        body: (brief?.ui_ux_requirements || []).slice(0, 2).join(' · ') || 'Balanced typography, calm warm ivory canvas, and clear focal hierarchy.',
+        chips: ['#285943 Forest', '#789B82 Muted Green', '#F6F5EF Warm Ivory'],
+      },
+      {
+        eyebrow: 'Features & User Experience',
+        title: 'Core Website Capabilities',
+        body: (brief?.functional_requirements || []).slice(0, 3).join(' · ') || 'Intuitive user workflows tailored directly to your confirmed requirements.',
+        chips: (demo?.accepted_features || brief?.functional_requirements || ['Forms', 'Navigation', 'Responsive UI']).slice(0, 5),
+      },
+      {
+        eyebrow: 'Responsive Layout',
+        title: 'Interactive Multi-Device Preview',
+        body: 'Test navigation and interactive sections across desktop, tablet, and mobile viewports.',
+        chips: (brief?.website_pages || ['Desktop', 'Tablet', 'Mobile']).slice(0, 5),
       },
     ],
     [demo, brief]
   );
 
-  const demo2Scenes = useMemo(
-    () => [
-      {
-        eyebrow: 'Core Functionality',
-        title: 'Primary Website Features',
-        body: (brief?.functional_requirements || []).slice(0, 3).join(' · ') || 'Interactive user workflows built from approved specifications.',
-        chips: (demo?.accepted_features || brief?.functional_requirements || ['Forms', 'Search', 'Dashboard']).slice(0, 4),
-      },
-      {
-        eyebrow: 'User Flow',
-        title: 'Key Workflows & Roles',
-        body: (brief?.objectives || []).slice(0, 2).join(' · ') || 'Clear navigation between forms, content, and actions.',
-        chips: (brief?.user_roles || ['Developer', 'User']).slice(0, 4),
-      },
-    ],
-    [demo, brief]
-  );
+  const [playing, setPlaying] = useState(false);
+  const [overallPct, setOverallPct] = useState(0);
+  const [viewport, setViewport] = useState('desktop');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const stageRef = useRef(null);
 
-  const demo3Scenes = useMemo(
-    () => [
-      {
-        eyebrow: 'Site Structure',
-        title: 'Complete Multi-Page Architecture',
-        body: 'Responsive layout across desktop, tablet, and mobile viewports.',
-        chips: (brief?.website_pages || ['Home', 'Menu', 'Booking', 'Contact']).slice(0, 6),
-      },
-      {
-        eyebrow: 'Interactive View',
-        title: 'Live Sandboxed Preview',
-        body: 'Test navigation and interactive sections directly inside the preview frame.',
-        chips: (brief?.technical_requirements || ['React', 'FastAPI', 'MySQL']).slice(0, 4),
-      },
-    ],
-    [brief]
-  );
+  const sceneIdx = Math.min(scenes.length - 1, Math.floor((overallPct / 100) * scenes.length));
+  const current = scenes[sceneIdx] || scenes[0];
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    const timer = setInterval(() => {
+      setOverallPct((p) => {
+        if (p >= 100) {
+          setPlaying(false);
+          return 100;
+        }
+        return Math.min(100, p + 1.25);
+      });
+    }, 150);
+    return () => clearInterval(timer);
+  }, [playing]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    if (!stageRef.current) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (typeof stageRef.current.requestFullscreen === 'function') {
+        await stageRef.current.requestFullscreen();
+      } else {
+        setIsFullscreen((v) => !v);
+      }
+    } catch {
+      setIsFullscreen((v) => !v);
+    }
+  };
+
+  const handleSeek = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    setOverallPct(ratio * 100);
+  };
+
+  const widthClass =
+    viewport === 'desktop'
+      ? 'w-full'
+      : viewport === 'tablet'
+      ? 'mx-auto max-w-2xl'
+      : 'mx-auto max-w-sm';
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Header row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#26332C]">
-            Three Demo Previews {demo ? `(Spec v${demo.brief_version})` : ''}
+          <h2 className="text-xl font-bold text-[#26332C]">
+            Demo Video Preview {demo ? `(v${demo.brief_version})` : ''}
           </h2>
-          <p className="text-xs text-[#68766C]">
-            Review homepage branding, core features/UX, and full responsive layout before creating your website.
+          <p className="mt-0.5 text-xs text-[#68766C]">
+            Complete walkthrough showcasing your branding, homepage, features, navigation, and responsive layout.
           </p>
         </div>
-        {!videoConfigured && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-900">
-            <Info className="h-3.5 w-3.5 text-amber-600" />
-            Interactive Preview Fallback (set VIDEO_API_KEY for external MP4 video generation)
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!videoConfigured && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-900">
+              <Info className="h-3.5 w-3.5 text-amber-600" />
+              Interactive Preview Fallback (set VIDEO_API_KEY on backend for MP4)
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onRegenerate}
+            disabled={busy === 'syncUpdate'}
+            className="db-btn-secondary px-3 py-1.5 text-xs"
+          >
+            {busy === 'syncUpdate' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            Regenerate Demo
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <SingleDemoCard
-          number={1}
-          title="Homepage & Landing Page"
-          description="Header, navigation, hero layout, color palette & branding."
-          scenes={demo1Scenes}
-          onRegenerate={onRegenerate}
-          regenerating={busy === 'syncUpdate'}
-        />
-        <SingleDemoCard
-          number={2}
-          title="Features & User Experience"
-          description="Key features, forms, navigation flows & expected behavior."
-          scenes={demo2Scenes}
-          onRegenerate={onRegenerate}
-          regenerating={busy === 'syncUpdate'}
-        />
-        <SingleDemoCard
-          number={3}
-          title="Complete Responsive Website"
-          description="Desktop, tablet & mobile preview across all pages."
-          scenes={demo3Scenes}
-          onRegenerate={onRegenerate}
-          regenerating={busy === 'syncUpdate'}
-          responsivePreview
-          demo={demo}
-        />
+      {/* Single Large Demo Video Stage */}
+      <div
+        ref={stageRef}
+        className={`overflow-hidden rounded-2xl border border-[#DFE6DD] bg-[#16201A] shadow-card ${
+          isFullscreen ? 'fixed inset-0 z-50 flex flex-col rounded-none' : ''
+        }`}
+      >
+        {/* Viewport Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#1B2620] px-4 py-2.5 text-white">
+          <div className="flex items-center gap-1.5 text-[11px]">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-300/80" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#A8BFA8]" />
+            <span className="ml-2 truncate font-medium text-[#EEF2EB]/85">
+              {demo?.title || brief?.title || 'DevBrief Demo Preview'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 text-[11px]">
+            {[
+              { id: 'desktop', label: 'Desktop', icon: Monitor },
+              { id: 'tablet', label: 'Tablet', icon: Tablet },
+              { id: 'mobile', label: 'Mobile', icon: Smartphone },
+            ].map((vp) => {
+              const Icon = vp.icon;
+              return (
+                <button
+                  key={vp.id}
+                  type="button"
+                  onClick={() => setViewport(vp.id)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+                    viewport === vp.id
+                      ? 'bg-[#789B82] text-white'
+                      : 'text-[#EEF2EB]/75 hover:bg-white/10'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" /> {vp.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Screen Area */}
+        <div className={`flex-1 bg-[#16201A] p-5 sm:p-7 ${isFullscreen ? 'overflow-y-auto' : ''}`}>
+          <div className={`transition-all duration-300 ${widthClass}`}>
+            {demo && sceneIdx === scenes.length - 1 ? (
+              <div className="max-h-[420px] overflow-y-auto rounded-2xl bg-white p-1 shadow-xl">
+                <InteractiveDemoPreview demo={demo} />
+              </div>
+            ) : (
+              <div
+                className="flex min-h-[320px] flex-col items-center justify-center rounded-2xl px-8 py-12 text-center text-white shadow-xl sm:min-h-[380px]"
+                style={{
+                  background:
+                    sceneIdx === 0
+                      ? 'linear-gradient(135deg, #1E3F30 0%, #285943 55%, #789B82 100%)'
+                      : sceneIdx === 1
+                      ? 'linear-gradient(135deg, #26332C 0%, #3E725A 60%, #A8BFA8 100%)'
+                      : 'linear-gradient(135deg, #285943 0%, #5B8168 55%, #789B82 100%)',
+                }}
+              >
+                <span className="rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider">
+                  {current.eyebrow}
+                </span>
+                <h3 className="mt-4 max-w-2xl text-2xl font-extrabold sm:text-4xl">
+                  {current.title}
+                </h3>
+                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#EEF2EB]/95 sm:text-base">
+                  {current.body}
+                </p>
+                {current.chips?.length > 0 && (
+                  <div className="mt-6 flex flex-wrap justify-center gap-2">
+                    {current.chips.map((c) => (
+                      <span
+                        key={c}
+                        className="rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-medium"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Video Controls Bar */}
+        <div className="space-y-3 border-t border-white/10 bg-[#121A15] px-5 py-3.5 text-white">
+          {/* Interactive Progress Bar */}
+          <button
+            type="button"
+            aria-label="Demo video progress bar"
+            onClick={handleSeek}
+            className="block h-2 w-full cursor-pointer overflow-hidden rounded-full bg-white/20 text-left"
+          >
+            <div
+              className="h-full rounded-full bg-[#A8BFA8] transition-all duration-150"
+              style={{ width: `${overallPct}%` }}
+            />
+          </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label={playing ? 'Pause demo' : 'Play demo'}
+                onClick={() => {
+                  if (overallPct >= 100) setOverallPct(0);
+                  setPlaying((p) => !p);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#789B82] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#8BAF94]"
+              >
+                {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {playing ? 'Pause' : 'Play'}
+              </button>
+              <button
+                type="button"
+                aria-label="Replay demo"
+                onClick={() => {
+                  setOverallPct(0);
+                  setPlaying(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#EEF2EB] transition hover:bg-white/10"
+              >
+                <RotateCw className="h-3.5 w-3.5" /> Replay
+              </button>
+              <span className="ml-2 text-xs text-[#A8BFA8]">
+                Scene {sceneIdx + 1} / {scenes.length} · {Math.round(overallPct)}%
+              </span>
+            </div>
+
+            <button
+              type="button"
+              aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+              onClick={toggleFullscreen}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#EEF2EB] transition hover:bg-white/10"
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              {isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Primary Action Bar */}
@@ -313,30 +309,30 @@ export default function DemoWalkthroughPlayer({
           {isApproved ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#285943]">
               <CheckCircle2 className="h-4 w-4" />
-              Demo approved — website generated and ready to preview or download.
+              Website generated — preview and download in ZIP, HTML, CSS, JavaScript, or PDF below.
             </span>
           ) : (
-            <span>Satisfied with all three previews? Approve to build your website, or request changes via AI Chat.</span>
+            <span>Ready to turn this approved demo into your downloadable website files?</span>
           )}
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <button type="button" onClick={onRequestChanges} className="db-btn-secondary px-4 py-2 text-xs">
-            <RotateCcw className="h-3.5 w-3.5" /> Request Changes
-          </button>
+          {onRequestChanges && (
+            <button type="button" onClick={onRequestChanges} className="db-btn-secondary px-4 py-2 text-xs">
+              <RotateCcw className="h-3.5 w-3.5" /> Request Changes
+            </button>
+          )}
           <button
             type="button"
             disabled={busy === 'createSite'}
             onClick={onApproveAndCreate}
-            className="db-btn-primary px-5 py-2 text-xs shadow-glow"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#1F3A2E] px-6 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943] disabled:opacity-60"
           >
             {busy === 'createSite' ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : isApproved ? (
-              <Globe className="h-3.5 w-3.5" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <ThumbsUp className="h-3.5 w-3.5" />
+              <Globe className="h-4 w-4 text-[#A8BFA8]" />
             )}
-            {isApproved ? 'Open & Download Website' : 'Like Demo & Create Website'}
+            Create Website
           </button>
         </div>
       </div>

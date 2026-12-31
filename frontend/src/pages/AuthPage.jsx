@@ -111,20 +111,20 @@ export default function AuthPage({ mode = 'login' }) {
   };
 
   const heading = isRegister
-    ? 'Create your developer account'
+    ? 'Create your account'
     : isForgot
     ? 'Forgot your password?'
     : isReset
     ? 'Set a new password'
-    : 'Developer Sign In';
+    : 'Sign In';
 
   const subtitle = isRegister
-    ? 'Register as a developer to analyze requirements, manage features, and generate project briefs.'
+    ? 'Register to analyze requirements, edit project briefs, and create websites with AI.'
     : isForgot
-    ? 'Enter your developer email and we will issue a password reset token.'
+    ? 'Enter your email address and we will issue a password reset token.'
     : isReset
     ? 'Paste your reset token and choose a strong new password.'
-    : 'Sign in to access your DevBrief developer workspace.';
+    : 'Sign in to access your DevBrief workspace.';
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 py-12">
@@ -240,7 +240,7 @@ export default function AuthPage({ mode = 'login' }) {
             <p className="flex items-start gap-2 rounded-xl border border-[#DFE6DD] bg-[#EEF2EB] px-3.5 py-2.5 text-xs text-[#285943]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#789B82]" />
               <span>
-                All accounts are created as <strong>Developer</strong> accounts with full workspace access.
+                Your account includes full access to <strong>Your Workspace</strong> and saved projects.
               </span>
             </p>
           )}
@@ -252,7 +252,7 @@ export default function AuthPage({ mode = 'login' }) {
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {isRegister
-              ? 'Create Developer Account'
+              ? 'Create Account'
               : isForgot
               ? 'Send Reset Instructions'
               : isReset

@@ -29,14 +29,39 @@ import {
   HistorySection,
   LibrarySection,
   ConnectorsSection,
+  AboutToolSection,
   SettingsSection,
   HelpSection,
 } from '../components/WorkspaceSections';
+
+function getPersonalizedGreeting(rawName) {
+  const trimmed = (rawName || '').trim();
+  const firstName = trimmed ? trimmed.split(/\s+/)[0] : '';
+  const displayName = firstName || 'User';
+  const taglines = [
+    'Ready to bring your ideas to life?',
+    "Let's build something amazing today.",
+    'Your next website starts here.',
+  ];
+  if (!firstName) {
+    return {
+      headline: 'Welcome, User!',
+      tagline: taglines[0],
+    };
+  }
+  const hash = [...displayName].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const idx = (hash + new Date().getDate()) % taglines.length;
+  return {
+    headline: `Welcome, ${displayName}!`,
+    tagline: taglines[idx],
+  };
+}
 
 const CATEGORIES = [
   'Restaurant Website',
   'E-commerce Website',
   'Portfolio Website',
+  'Business / Agency Website',
   'Clinic / Healthcare Website',
   'Education / LMS Website',
   'SaaS Landing Page',
@@ -79,6 +104,7 @@ export default function UnifiedDashboard() {
   const [category, setCategory] = useState('Restaurant Website');
   const [description, setDescription] = useState('');
   const [refImages, setRefImages] = useState([]);
+  const [isDraggingImages, setIsDraggingImages] = useState(false);
   const [creating, setCreating] = useState(false);
 
   // My Websites & Recent filters
@@ -118,8 +144,8 @@ export default function UnifiedDashboard() {
     loadWorkspace();
   }, [loadWorkspace]);
 
-  const handlePickImages = (e) => {
-    const picked = Array.from(e.target.files || []);
+  const addImageFiles = (files) => {
+    const picked = Array.from(files || []);
     if (!picked.length) return;
     const allowed = ['image/png', 'image/jpeg', 'image/webp'];
     const next = [];
@@ -135,8 +161,27 @@ export default function UnifiedDashboard() {
       next.push({ file: f, previewUrl: URL.createObjectURL(f) });
     }
     setError('');
-    setRefImages((prev) => [...prev, ...next].slice(0, 6));
+    setRefImages((prev) => {
+      const remaining = Math.max(0, 6 - prev.length);
+      if (next.length > remaining) {
+        next.slice(remaining).forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      }
+      return [...prev, ...next.slice(0, remaining)];
+    });
+  };
+
+  const handlePickImages = (e) => {
+    addImageFiles(e.target.files);
     e.target.value = '';
+  };
+
+  const handleDropImages = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingImages(false);
+    if (e.dataTransfer?.files?.length) {
+      addImageFiles(e.dataTransfer.files);
+    }
   };
 
   const removePickedImage = (idx) => {
@@ -274,7 +319,21 @@ export default function UnifiedDashboard() {
               <Menu className="h-5 w-5" />
             </button>
             <span className="text-sm font-bold capitalize text-[#26332C]">
-              {section === 'build' ? 'Build Website' : section === 'websites' ? 'My Websites' : section === 'recent' ? 'Recent Projects' : section === 'connectors' ? 'Tools & Connectors' : section === 'help' ? 'Help & Support' : section}
+              {section === 'build'
+                ? 'Build Website'
+                : section === 'websites'
+                ? 'My Websites'
+                : section === 'recent'
+                ? 'Recent Projects'
+                : section === 'connectors'
+                ? 'Tools & Connectors'
+                : section === 'about'
+                ? 'About the Tool'
+                : section === 'account'
+                ? 'Account'
+                : section === 'help'
+                ? 'Help & Support'
+                : section}
             </span>
           </div>
           <button type="button" onClick={() => setSection('build')} className="db-btn-primary px-3.5 py-1.5 text-xs">
@@ -297,7 +356,9 @@ export default function UnifiedDashboard() {
           )}
 
           {/* ============ DASHBOARD OVERVIEW ============ */}
-          {section === 'dashboard' && (
+          {section === 'dashboard' && (() => {
+            const greeting = getPersonalizedGreeting(user?.name);
+            return (
             <div className="space-y-7">
               <div
                 className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#DFE6DD] px-6 py-5 shadow-soft"
@@ -308,11 +369,14 @@ export default function UnifiedDashboard() {
               >
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A8BFA8] bg-white px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#285943]">
-                    <Sparkles className="h-3 w-3 text-[#789B82]" /> AI Developer Workspace
+                    <Sparkles className="h-3 w-3 text-[#789B82]" /> AI Website Workspace
                   </span>
-                  <h1 className="mt-2 text-2xl font-bold text-[#26332C]">Welcome back, Developer!</h1>
+                  <h1 className="mt-2 text-2xl font-bold text-[#26332C]">
+                    {greeting.headline}{' '}
+                    <span className="font-semibold text-[#285943]">{greeting.tagline}</span>
+                  </h1>
                   <p className="mt-1 text-sm text-[#68766C]">
-                    Manage your projects, create websites and continue your development journey.
+                    Manage your projects, create websites and continue your journey.
                   </p>
                 </div>
                 <div className="hidden items-center gap-3 rounded-2xl border border-[#DFE6DD] bg-white/85 px-4 py-3 sm:flex">
@@ -352,6 +416,81 @@ export default function UnifiedDashboard() {
                   );
                 })}
               </div>
+
+              {/* Real DB-Driven Charts: Requirement Classification & Completion Progress */}
+              {(() => {
+                const confirmed = stats.confirmed_requirements || 0;
+                const unclear = stats.unclear_requirements || 0;
+                const missing = stats.missing_requirements || 0;
+                const reqTotal = confirmed + unclear + missing;
+                const pct = (n) => (reqTotal > 0 ? Math.round((n / reqTotal) * 100) : 0);
+                const projectTotal = stats.saved_projects || 0;
+                const completePct = projectTotal > 0 ? Math.round(((stats.completed_websites || 0) / projectTotal) * 100) : 0;
+
+                return (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="db-surface rounded-2xl p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-sm font-bold text-[#26332C]">Requirement Classification Distribution</h2>
+                        <span className="text-xs text-[#68766C]">
+                          {loading ? '—' : `${reqTotal} extracted`}
+                        </span>
+                      </div>
+                      <div className="mt-4 space-y-3 text-xs">
+                        {[
+                          { label: 'Confirmed', count: confirmed, bar: 'bg-[#285943]', text: 'text-[#285943]' },
+                          { label: 'Unclear', count: unclear, bar: 'bg-amber-500', text: 'text-amber-800' },
+                          { label: 'Missing', count: missing, bar: 'bg-rose-500', text: 'text-rose-800' },
+                        ].map((row) => (
+                          <div key={row.label}>
+                            <div className="mb-1 flex items-center justify-between">
+                              <span className={`font-semibold ${row.text}`}>{row.label}</span>
+                              <span className="text-[#68766C]">
+                                {loading ? '—' : `${row.count} (${pct(row.count)}%)`}
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EEF2EB]">
+                              <div
+                                className={`h-full rounded-full transition-all ${row.bar}`}
+                                style={{ width: `${pct(row.count)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="db-surface rounded-2xl p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-sm font-bold text-[#26332C]">Project Completion &amp; Clarifications</h2>
+                        <span className="text-xs font-semibold text-[#285943]">
+                          {loading ? '—' : `${completePct}% completed`}
+                        </span>
+                      </div>
+                      <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-[#EEF2EB]">
+                        <div
+                          className="h-full rounded-full bg-[#285943] transition-all"
+                          style={{ width: `${completePct}%` }}
+                        />
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-xl bg-[#EEF2EB]/70 p-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#68766C]">Completed Briefs</p>
+                          <p className="mt-1 text-xl font-extrabold text-[#285943]">
+                            {loading ? '—' : stats.completed_websites || 0}
+                          </p>
+                        </div>
+                        <div className="rounded-xl bg-amber-50 p-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Pending Clarifications</p>
+                          <p className="mt-1 text-xl font-extrabold text-amber-800">
+                            {loading ? '—' : stats.pending_clarifications || 0}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Quick Actions */}
               <div className="db-surface rounded-2xl p-5">
@@ -439,65 +578,192 @@ export default function UnifiedDashboard() {
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ============ BUILD WEBSITE ============ */}
           {section === 'build' && (
-            <form onSubmit={handleCreate} className="db-surface mx-auto max-w-3xl rounded-2xl p-6 sm:p-8">
-              <h1 className="text-2xl font-bold text-[#26332C]">Build Website</h1>
-              <p className="mt-1 text-sm text-[#68766C]">
-                Describe your website and upload reference images (PNG, JPG, JPEG, WEBP — up to 6 images, 5 MB each) for AI requirements and visual analysis.
-              </p>
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[#26332C]">Project Title</label>
-                  <input required minLength={2} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Spice Garden Restaurant" className="db-input w-full px-3.5 py-2.5 text-sm" />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[#26332C]">Category</label>
-                  <select value={category} onChange={(e) => setCategory(e.target.value)} className="db-input w-full px-3.5 py-2.5 text-sm">
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
+            <form onSubmit={handleCreate} className="mx-auto max-w-4xl space-y-6">
+              {/* Header */}
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A8BFA8] bg-[#EEF2EB] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#285943]">
+                  <Sparkles className="h-3 w-3 text-[#789B82]" /> AI Website Builder
+                </span>
+                <h1 className="text-3xl font-bold tracking-tight text-[#26332C]">Build Website</h1>
+                <p className="max-w-2xl text-sm leading-relaxed text-[#68766C]">
+                  Share your website idea and optional visual references. DevBrief uses AI to analyze requirements, highlight gaps, and guide you from concept to a ready-to-review site specification and demo.
+                </p>
               </div>
 
-              <div className="mt-4">
-                <label className="mb-1.5 block text-sm font-medium text-[#26332C]">Description</label>
-                <textarea required minLength={10} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Explain website requirements, expected functionality, and project goals…" className="db-input w-full px-3.5 py-2.5 text-sm" />
-              </div>
-
-              <div className="mt-4">
-                <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#26332C]">
-                  <ImageIcon className="h-4 w-4 text-[#789B82]" /> Browse &amp; Upload Reference Images
-                </label>
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#A8BFA8] bg-[#EEF2EB]/50 px-4 py-6 text-center transition hover:bg-[#EEF2EB]">
-                  <Upload className="h-5 w-5 text-[#285943]" />
-                  <span className="mt-1.5 text-xs font-semibold text-[#285943]">Click to browse PNG, JPG, JPEG, or WEBP</span>
-                  <span className="mt-0.5 text-[11px] text-[#68766C]">Layout, color preferences, logo references, or page designs</span>
-                  <input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple onChange={handlePickImages} className="hidden" />
-                </label>
-                {refImages.length > 0 && (
-                  <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
-                    {refImages.map((img, idx) => (
-                      <div key={img.previewUrl} className="relative overflow-hidden rounded-xl border border-[#DFE6DD] bg-white">
-                        <img src={img.previewUrl} alt={img.file.name} className="h-20 w-full object-cover" />
-                        <button type="button" onClick={() => removePickedImage(idx)} className="absolute right-1 top-1 rounded-full bg-[#26332C]/80 p-1 text-white hover:bg-rose-700">
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
+              {/* Main Card */}
+              <div className="db-surface rounded-3xl p-6 sm:p-8">
+                {/* Project Details (horizontal on desktop) */}
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="build-project-title" className="mb-1.5 block text-sm font-semibold text-[#26332C]">
+                      Project Title
+                    </label>
+                    <input
+                      id="build-project-title"
+                      required
+                      minLength={2}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g., Spice Garden Restaurant"
+                      className="db-input w-full rounded-xl px-4 py-3 text-sm"
+                    />
                   </div>
-                )}
-              </div>
+                  <div>
+                    <label htmlFor="build-project-category" className="mb-1.5 block text-sm font-semibold text-[#26332C]">
+                      Category
+                    </label>
+                    <select
+                      id="build-project-category"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="db-input w-full rounded-xl px-4 py-3 text-sm"
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-              <div className="mt-6 flex justify-end gap-3">
-                <button type="button" onClick={() => setSection('dashboard')} className="rounded-xl border border-[#DFE6DD] px-4 py-2 text-sm font-medium text-[#26332C] hover:bg-[#EEF2EB]">
-                  Cancel
-                </button>
-                <button type="submit" disabled={creating} className="db-btn-primary px-6 py-2.5 text-sm shadow-glow">
-                  {creating && <Loader2 className="h-4 w-4 animate-spin" />} Create &amp; Analyze
-                </button>
+                {/* Spacious Description */}
+                <div className="mt-6">
+                  <label htmlFor="build-project-description" className="mb-1.5 block text-sm font-semibold text-[#26332C]">
+                    Description
+                  </label>
+                  <textarea
+                    id="build-project-description"
+                    required
+                    minLength={10}
+                    rows={6}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Describe your website idea in detail — who it's for, key pages you need (Home, Menu, Booking, Contact, etc.), desired features (online payments, user accounts, admin panel), and the look & feel you want…"
+                    className="db-input min-h-[156px] w-full resize-y rounded-xl px-4 py-3 text-sm leading-relaxed"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[#68766C]">
+                    The more context you share, the sharper your AI analysis, clarification questions, and generated specification will be.
+                  </p>
+                </div>
+
+                {/* Drag-and-Drop Reference Image Upload */}
+                <div className="mt-6">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-[#26332C]">
+                      <ImageIcon className="h-4 w-4 text-[#789B82]" /> Reference Images
+                      <span className="font-normal text-[#68766C]">(optional)</span>
+                    </label>
+                    <span className="text-[11px] font-medium text-[#68766C]">
+                      {refImages.length} / 6 selected
+                    </span>
+                  </div>
+
+                  <label
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!isDraggingImages) setIsDraggingImages(true);
+                    }}
+                    onDragEnter={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDraggingImages(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!e.currentTarget.contains(e.relatedTarget)) {
+                        setIsDraggingImages(false);
+                      }
+                    }}
+                    onDrop={handleDropImages}
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition ${
+                      isDraggingImages
+                        ? 'border-[#285943] bg-[#EEF2EB] shadow-inner'
+                        : 'border-[#A8BFA8] bg-[#F6F5EF]/70 hover:border-[#789B82] hover:bg-[#EEF2EB]/70'
+                    }`}
+                  >
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#DFE6DD] bg-white text-[#285943] shadow-soft">
+                      <Upload className="h-5 w-5" />
+                    </span>
+                    <span className="mt-3 text-sm font-semibold text-[#26332C]">
+                      {isDraggingImages
+                        ? 'Drop your reference images here'
+                        : 'Drag & drop reference images here'}
+                    </span>
+                    <span className="mt-1 text-xs text-[#68766C]">
+                      or <span className="font-semibold text-[#285943] underline underline-offset-2">browse from your device</span>
+                    </span>
+                    <span className="mt-2.5 rounded-full border border-[#DFE6DD] bg-white px-3 py-1 text-[11px] text-[#68766C]">
+                      PNG, JPG, JPEG, WEBP · Up to 6 images · Max 5 MB each
+                    </span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                      multiple
+                      onChange={handlePickImages}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {refImages.length > 0 && (
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+                      {refImages.map((img, idx) => (
+                        <div
+                          key={img.previewUrl}
+                          className="group relative overflow-hidden rounded-xl border border-[#DFE6DD] bg-white shadow-soft"
+                        >
+                          <img
+                            src={img.previewUrl}
+                            alt={img.file.name}
+                            className="h-24 w-full object-cover transition group-hover:scale-[1.03]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removePickedImage(idx)}
+                            aria-label={`Remove ${img.file.name}`}
+                            className="absolute right-1.5 top-1.5 rounded-full bg-[#26332C]/85 p-1 text-white shadow transition hover:bg-rose-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                          <p
+                            className="truncate border-t border-[#DFE6DD] bg-white px-2 py-1 text-[10px] font-medium text-[#68766C]"
+                            title={img.file.name}
+                          >
+                            {img.file.name}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#DFE6DD] pt-6 sm:flex-row sm:items-center sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSection('dashboard')}
+                    className="rounded-xl border border-[#DFE6DD] bg-white px-5 py-2.5 text-sm font-semibold text-[#26332C] transition hover:bg-[#EEF2EB]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1F3A2E] px-6 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#285943] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {creating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4 text-[#A8BFA8]" />
+                    )}
+                    Create &amp; Analyze
+                  </button>
+                </div>
               </div>
             </form>
           )}
@@ -613,7 +879,8 @@ export default function UnifiedDashboard() {
           {section === 'history' && <HistorySection projects={projects} />}
           {section === 'library' && <LibrarySection onNotice={flash} onError={setError} />}
           {section === 'connectors' && <ConnectorsSection />}
-          {section === 'settings' && (
+          {section === 'about' && <AboutToolSection />}
+          {section === 'account' && (
             <SettingsSection
               user={user}
               storageBytes={stats.storage_bytes || 0}

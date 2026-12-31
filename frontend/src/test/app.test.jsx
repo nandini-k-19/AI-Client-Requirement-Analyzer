@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import LandingPage from '../pages/LandingPage';
 import AuthPage from '../pages/AuthPage';
@@ -9,6 +9,9 @@ import InteractiveDemoPreview from '../components/InteractiveDemoPreview';
 import DemoWalkthroughPlayer from '../components/DemoWalkthroughPlayer';
 import DeveloperSidebar from '../components/DeveloperSidebar';
 import ProjectAIChat from '../components/ProjectAIChat';
+import { AboutToolSection } from '../components/WorkspaceSections';
+import UnifiedDashboard from '../pages/UnifiedDashboard';
+import ProjectWorkspace from '../pages/ProjectWorkspace';
 import { api } from '../services/api';
 
 describe('DevBrief Frontend', () => {
@@ -17,21 +20,24 @@ describe('DevBrief Frontend', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders LandingPage with workflow, no Sign In to Workspace, no Contact Us, and no client wording', () => {
+  it('renders LandingPage with updated workflow titles, Contact Us form, and footer', () => {
     render(
       <MemoryRouter>
         <LandingPage />
       </MemoryRouter>
     );
     expect(screen.getByText(/How the Three-Screen Workflow Works/i)).toBeInTheDocument();
-    expect(screen.getByText(/Requirements & AI Analysis/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI Chatbox & Editable Documentation/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Demo Walkthrough & Website Creation/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Requirements & AI Analysis/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Recommendations & Documentation/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Demo & Create Website/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Get Started/i })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: /Login/i })).toHaveAttribute('href', '/login');
     expect(screen.queryByText(/Sign In to Workspace/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/unclear client ideas/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Contact Us/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Contact Us/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send Message/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Privacy Policy/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Terms & Conditions/i })).toBeInTheDocument();
   });
 
   it('renders InteractiveDemoPreview and submits a test table reservation', () => {
@@ -77,7 +83,7 @@ describe('DevBrief Frontend', () => {
     expect(screen.getByText(/Asha Rao/i)).toBeInTheDocument();
   });
 
-  it('renders DemoWalkthroughPlayer with three distinct previews, fallback badge, and actions', () => {
+  it('renders DemoWalkthroughPlayer with single demo video, controls, and Create Website button', () => {
     const onApprove = vi.fn();
     const onChanges = vi.fn();
     const onRegen = vi.fn();
@@ -93,22 +99,23 @@ describe('DevBrief Frontend', () => {
         onRequestChanges={onChanges}
       />
     );
-    expect(screen.getByText(/Homepage & Landing Page/i)).toBeInTheDocument();
-    expect(screen.getByText(/Features & User Experience/i)).toBeInTheDocument();
-    expect(screen.getByText(/Complete Responsive Website/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Demo Video Preview/i })).toBeInTheDocument();
     expect(screen.getByText(/Interactive Preview Fallback/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Play preview 1$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Replay preview 3$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Play demo$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Replay demo$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Demo video progress bar/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Full screen/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Desktop/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tablet/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mobile/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Like Demo/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Request Changes/i }));
     expect(onChanges).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /Like Demo & Create Website/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Create Website$/i }));
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
-  it('renders AuthPage developer-only login, register (no role picker), and forgot password views cleanly', () => {
+  it('renders AuthPage clean Sign In, Register (no role picker), and forgot password views', () => {
     const { rerender } = render(
       <MemoryRouter>
         <AuthProvider>
@@ -116,7 +123,9 @@ describe('DevBrief Frontend', () => {
         </AuthProvider>
       </MemoryRouter>
     );
-    expect(screen.getByText(/Developer Sign In/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Sign In$/i })).toBeInTheDocument();
+    expect(screen.getByText(/Sign in to access your DevBrief workspace\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/Developer Sign In/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Contact Us/i)).toBeInTheDocument();
     expect(screen.getByText(/1234567889/)).toBeInTheDocument();
     expect(screen.getByText(/devbrief@gmail\.com/i)).toBeInTheDocument();
@@ -132,7 +141,8 @@ describe('DevBrief Frontend', () => {
         </AuthProvider>
       </MemoryRouter>
     );
-    expect(screen.getByText(/Create your developer account/i)).toBeInTheDocument();
+    expect(screen.getByText(/Create your account/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your Workspace/i)).toBeInTheDocument();
     expect(screen.getByText(/Full Name/i)).toBeInTheDocument();
     expect(screen.getByText(/Confirm Password/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Client/i })).not.toBeInTheDocument();
@@ -178,7 +188,8 @@ describe('DevBrief Frontend', () => {
       />
     );
 
-    const input = screen.getByPlaceholderText(/Ask AI to add\/edit\/review anything/i);
+    const input = screen.getByPlaceholderText(/Type or speak to add\/edit\/review requirements/i);
+    expect(screen.getByRole('button', { name: /Record voice message/i })).toBeInTheDocument();
     fireEvent.change(input, { target: { value: 'Suggest a loyalty feature' } });
     fireEvent.click(screen.getByRole('button', { name: /Send message/i }));
 
@@ -202,7 +213,7 @@ describe('DevBrief Frontend', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
-  it('DeveloperSidebar renders all 10 navigation items and fires handlers', () => {
+  it('DeveloperSidebar replaces Settings with About the Tool and shows Account only', () => {
     const onSelect = vi.fn();
     const onLogout = vi.fn();
     render(
@@ -214,7 +225,7 @@ describe('DevBrief Frontend', () => {
         onToggleCollapse={() => {}}
         mobileOpen={false}
         onCloseMobile={() => {}}
-        userName="Asha Dev"
+        userName="Nandini"
       />
     );
     [
@@ -225,15 +236,222 @@ describe('DevBrief Frontend', () => {
       'History',
       'Library',
       'Tools & Connectors',
-      'Settings',
+      'About the Tool',
       'Help & Support',
       'Logout',
     ].forEach((label) => {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-    expect(onSelect).toHaveBeenCalledWith('library');
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Developer Account/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Account')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Nandini/i }));
+    expect(onSelect).toHaveBeenCalledWith('account');
+    fireEvent.click(screen.getByRole('button', { name: 'About the Tool' }));
+    expect(onSelect).toHaveBeenCalledWith('about');
     fireEvent.click(screen.getByRole('button', { name: 'Logout' }));
     expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('AboutToolSection explains DevBrief without project settings controls', () => {
+    render(<AboutToolSection />);
+    expect(screen.getByText(/What is DevBrief\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Purpose of the Tool/i)).toBeInTheDocument();
+    expect(screen.getByText(/How to Create Websites Using AI/i)).toBeInTheDocument();
+    expect(screen.getByText(/Key Features & Functionalities/i)).toBeInTheDocument();
+    expect(screen.getByText(/Uploading Reference Images & Generating Requirements/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Delete Account/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Change Password/i)).not.toBeInTheDocument();
+  });
+
+  it('UnifiedDashboard renders personalized greeting and falls back to Welcome, User!', async () => {
+    vi.spyOn(api, 'listProjects').mockResolvedValue([]);
+    vi.spyOn(api, 'workspaceOverview').mockResolvedValue(null);
+    vi.spyOn(api, 'profile').mockResolvedValue({ id: 1, name: 'Nandini Kumari', email: 'n@example.com', role: 'developer' });
+    localStorage.setItem('devbrief_jwt_token', 'fake-token');
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AuthProvider>
+          <UnifiedDashboard />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Welcome, Nandini!/i);
+    });
+    expect(screen.queryByText(/Welcome back, Developer/i)).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(api, 'profile').mockResolvedValue({ id: 2, name: '', email: 'u@example.com', role: 'developer' });
+    localStorage.setItem('devbrief_jwt_token', 'fake-token-2');
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <UnifiedDashboard />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Welcome, User!/i);
+    });
+  });
+
+  it('UnifiedDashboard Build Website page renders drag-and-drop upload and action buttons', async () => {
+    vi.spyOn(api, 'listProjects').mockResolvedValue([]);
+    vi.spyOn(api, 'workspaceOverview').mockResolvedValue(null);
+    vi.spyOn(api, 'profile').mockResolvedValue({ id: 1, name: 'Nandini', email: 'n@example.com', role: 'developer' });
+    localStorage.setItem('devbrief_jwt_token', 'fake-token');
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <UnifiedDashboard />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    const buildNav = await screen.findAllByRole('button', { name: /Build Website/i });
+    fireEvent.click(buildNav[0]);
+
+    expect(screen.getByRole('heading', { level: 1, name: /Build Website/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Project Title/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Category/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Description/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drag & drop reference images here/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Cancel$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create & Analyze/i })).toBeInTheDocument();
+  });
+
+  it('ProjectWorkspace Screen 1 replaces Conflicting with simple Clarification Questions and quick options', async () => {
+    vi.spyOn(api, 'getProject').mockResolvedValue({
+      id: 7,
+      title: 'Bloom Cafe',
+      category: 'Restaurant Website',
+      original_description: 'A cozy cafe website showing our menu and location.',
+      status: 'analyzed',
+      requirements_confirmed: false,
+      current_brief_version: 0,
+      is_approved: false,
+      revisions: [],
+    });
+    vi.spyOn(api, 'getAnalysis').mockResolvedValue({
+      intent: 'Showcase menu and location.',
+      summary: 'Simple cafe site.',
+      confirmed: [{ id: 1, description: 'Show cafe menu', requirement_type: 'Functional', status: 'confirmed' }],
+      missing: [{ id: 2, description: 'Opening hours', requirement_type: 'Content', status: 'missing' }],
+      unclear: [],
+      conflicting: [],
+    });
+    vi.spyOn(api, 'getQuestions').mockResolvedValue([
+      { id: 10, question_key: 'online_payment', question_text: 'Do you want customers to pay online?', status: 'open', answer_text: null },
+    ]);
+    vi.spyOn(api, 'getFeatures').mockResolvedValue([]);
+    vi.spyOn(api, 'getBrief').mockRejectedValue(new Error('not found'));
+    vi.spyOn(api, 'getDemo').mockRejectedValue(new Error('not found'));
+    vi.spyOn(api, 'getSyncStatus').mockResolvedValue({ affected_features: false, outdated_docs: false, outdated_demo: false });
+    vi.spyOn(api, 'listProjectImages').mockResolvedValue([]);
+    const saveSpy = vi.spyOn(api, 'submitAnswers').mockResolvedValue({});
+
+    render(
+      <MemoryRouter initialEntries={['/projects/7']}>
+        <Routes>
+          <Route path="/projects/:id" element={<ProjectWorkspace />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: /Clarification Questions/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Conflicting/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Do you want customers to pay online\?/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Yes, online payments/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Answers/i }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith('7', [{ question_id: 10, answer_text: 'Yes, online payments' }]);
+    });
+  });
+
+  it('ProjectWorkspace Screen 2 renders Recommendations & Docs without chatbox and shows Demo/Website buttons', async () => {
+    vi.spyOn(api, 'getProject').mockResolvedValue({
+      id: 7,
+      title: 'Bloom Cafe',
+      category: 'Restaurant Website',
+      original_description: 'A cozy cafe website showing our menu and location.',
+      status: 'requirements_confirmed',
+      requirements_confirmed: true,
+      current_brief_version: 1,
+      is_approved: false,
+      revisions: [],
+    });
+    vi.spyOn(api, 'getAnalysis').mockResolvedValue({
+      intent: 'Showcase menu and location.',
+      summary: 'Simple cafe site.',
+      confirmed: [],
+      missing: [{ id: 2, description: 'Add online table reservation form', requirement_type: 'Functional', status: 'missing' }],
+      unclear: [],
+      conflicting: [],
+    });
+    vi.spyOn(api, 'getQuestions').mockResolvedValue([]);
+    vi.spyOn(api, 'getFeatures').mockResolvedValue([
+      { id: 1, name: 'Digital Menu', description: 'Browse dishes by category.', reason: 'Helps guests decide faster.', priority: 'high' },
+    ]);
+    vi.spyOn(api, 'getBrief').mockResolvedValue({
+      title: 'Bloom Cafe',
+      overview: 'Cafe website overview.',
+      problem_statement: 'Guests need easy menu access.',
+      objectives: ['Show menu'],
+      functional_requirements: ['Menu page'],
+      non_functional_requirements: ['Fast loading'],
+      user_roles: ['Guest'],
+      website_pages: ['Home', 'Menu'],
+      ui_ux_requirements: ['Warm ivory palette'],
+      technical_requirements: ['React'],
+      scope: {},
+      version_number: 1,
+      is_finalized: false,
+    });
+    vi.spyOn(api, 'getDemo').mockRejectedValue(new Error('not found'));
+    vi.spyOn(api, 'getSyncStatus').mockResolvedValue({ features_affected: false, brief_outdated: false, demo_outdated: false });
+    vi.spyOn(api, 'listProjectImages').mockResolvedValue([]);
+    vi.spyOn(api, 'workspaceConnectors').mockResolvedValue([
+      { id: 'gemini', name: 'Gemini AI', description: 'AI analysis', status: 'connected', detail: 'Active' },
+      { id: 'github', name: 'GitHub', description: 'Repo sync', status: 'not_configured', detail: 'Add OAuth' },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={['/projects/7']}>
+        <Routes>
+          <Route path="/projects/:id" element={<ProjectWorkspace />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const screen2Tab = await screen.findByRole('button', { name: /2\. Recommendations & Documentation/i });
+    fireEvent.click(screen2Tab);
+
+    expect(screen.getByRole('heading', { name: /^Recommendations$/i })).toBeInTheDocument();
+    expect(screen.getByText(/Digital Menu/i)).toBeInTheDocument();
+    expect(screen.getByText(/UI\/UX Improvements/i)).toBeInTheDocument();
+    expect(screen.getByText(/Performance Improvements/i)).toBeInTheDocument();
+    expect(screen.getByText(/Security Recommendations/i)).toBeInTheDocument();
+    expect(screen.getByText(/Accessibility Improvements/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Live Project Documentation/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Reference Files/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Integrations/i })).toBeInTheDocument();
+    expect(screen.getByText(/^Connected$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Disconnected$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/AI Documentation Chatbox/i)).not.toBeInTheDocument();
+
+    // Edit Document mode with Save Changes & Cancel
+    fireEvent.click(screen.getByRole('button', { name: /Edit Document/i }));
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Cancel$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    expect(screen.getByRole('button', { name: /Edit Document/i })).toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: /^Demo$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Website$/i })).toBeInTheDocument();
   });
 });

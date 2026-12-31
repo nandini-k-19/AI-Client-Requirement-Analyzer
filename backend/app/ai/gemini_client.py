@@ -372,11 +372,14 @@ Analyze the client's website idea and return ONLY valid JSON matching this schem
 }}
 
 Rules:
-- NEVER invent requirements as "confirmed" unless clearly stated in the client description or confirmed answers.
+- STRICT NO-ASSUMPTION PROTECTION: Never invent pages, features, dates, budgets, or responsibilities that were not stated.
+- NEVER mark a requirement as "confirmed" unless explicitly stated in the project description or confirmed answers.
+- Classify vague terms (modern, simple, professional, user-friendly, quickly, ASAP, attractive, advanced, best, high quality) as "unclear" when they lack measurable context.
+- Mark important omitted details (e.g., deadline, budget, responsibilities, payments, login) as "missing".
 - NEVER repeat any question whose topic is already covered in Answered Questions.
-- Detect missing essentials (for example for a restaurant: ordering, reservations, payments, login, admin dashboard, order tracking, hours/contact).
-- Flag any contradictions as "conflicting".
-- Suggest 4 to 7 relevant features suited to the category.
+- Generate 3 to 5 short, simple, plain-language clarification questions directly relevant to the project description (avoid complicated technical jargon, acronyms, or warning language).
+- Focus questions on practical user choices (e.g., online booking/ordering, payments, login/accounts, preferred look & feel, key pages, or mobile priority).
+- Suggest 4 to 7 relevant features suited to the category (kept strictly separate from confirmed requirements).
 
 Project Title: {title}
 Category: {category}
@@ -420,7 +423,8 @@ Return ONLY valid JSON matching this exact schema:
 }}
 
 Rules:
-- Build functional_requirements ONLY from confirmed requirements, confirmed answers, and accepted features.
+- STRICT NO-ASSUMPTION PROTECTION: Build functional_requirements and objectives ONLY from confirmed requirements, confirmed answers, and explicitly accepted features.
+- Never invent pages, features, deadlines, budgets, or responsibilities. Use "To be confirmed" for unresolved details.
 - Place rejected features strictly inside scope.excluded.
 - Never claim unresolved items are confirmed; list them under scope.open_questions if any remain.
 
